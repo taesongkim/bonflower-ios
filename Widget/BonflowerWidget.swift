@@ -14,7 +14,7 @@ struct BonflowerWidgets: WidgetBundle {
 /// One row per commitment, tap an empty cell to log it. Large adds your friends.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "today", provider: TodayProvider()) { entry in
+        AppIntentConfiguration(kind: "today", intent: ChallengeConfig.self, provider: TodayProvider()) { entry in
             TodayView(entry: entry)
                 .containerBackground(Palette.bg, for: .widget)
         }
@@ -26,11 +26,11 @@ struct TodayWidget: Widget {
     }
 }
 
-/// Your group at a glance: the four most recently active, then +N. It has no options (Justin, Dec 4: options that
-/// don't change the widget shouldn't be there), so it's its own widget with a plain configuration.
+/// Your group at a glance: the four who checked in most recently, then +N. Its only option is the challenge (Justin,
+/// Dec 4: options that don't change the widget shouldn't be there).
 struct FriendsMediumWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "friends.medium", provider: TodayProvider()) { entry in
+        AppIntentConfiguration(kind: "friends.medium", intent: ChallengeConfig.self, provider: TodayProvider()) { entry in
             FriendsView(entry: entry)
                 .containerBackground(Palette.bg, for: .widget)
         }

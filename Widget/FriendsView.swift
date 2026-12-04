@@ -15,7 +15,8 @@ struct FriendsView: View {
     }
 }
 
-/// The Friends widget (design canvas "Bonflower widgets v3"). Medium: the four most recently active, then +N.
+/// The Friends widget (design canvas "Bonflower widgets v3"). Medium: the four who checked in most recently, then +N,
+/// everyone at full strength.
 /// Large: the whole group as a grid of faces with segments as rings or bars (Edit Widget), or a list of five.
 /// Everyone who isn't done for the day sits dim; finished people light up with a soft glow.
 struct FriendsBoard: View {
@@ -54,8 +55,14 @@ struct FriendsBoard: View {
 
     // MARK: Medium
 
+    /// Medium orders people by their last check-in, not their last visit (Justin, Dec 4). Servers from before the
+    /// board sent lastCheckIn fall back to last active.
+    private var byCheckIn: Bool { s.friends.contains { $0.lastCheckIn != nil } }
+    private func lastAction(_ f: TodaySummary.Friend) -> Date? { byCheckIn ? f.lastCheckIn : f.lastActive }
+
     private var medium: some View {
-        let shown = Array(s.friends.prefix(s.friends.count > 5 ? 4 : 5))
+        let ordered = s.friends.sorted { (lastAction($0) ?? .distantPast) > (lastAction($1) ?? .distantPast) }
+        let shown = Array(ordered.prefix(s.friends.count > 5 ? 4 : 5))
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Text("Friends").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.text)
@@ -98,11 +105,10 @@ struct FriendsBoard: View {
             }
             .frame(height: 12)
             .padding(.top, 4)
-            Text(shortAgo(f.lastActive)).font(.system(size: 11)).foregroundStyle(Palette.text3).lineLimit(1)
+            Text(shortAgo(lastAction(f))).font(.system(size: 11)).foregroundStyle(Palette.text3).lineLimit(1)
                 .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .opacity(f.isDone() ? 1 : GroupLook.dim)
         .accessibilityElement()
         .accessibilityLabel("\(f.name), \(f.isDone() ? "done for today" : "\(f.cells.filter { $0.mark != .open }.count) of \(f.cells.count) logged")")
     }

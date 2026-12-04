@@ -70,20 +70,28 @@ public enum LoadResult: Equatable, Sendable {
 }
 
 public enum WidgetLoader {
-    /// Picks the challenge to show and builds its summary. The order: the open challenge if it's live, else any live
-    /// one, else one starting soon, else the most recently ended.
-    public static func load(credentials: Credentials?, api: BonflowerAPI = BonflowerAPI(), now: Date = Date()) async -> LoadResult {
+    /// Builds the summary of `journeyId` when a widget was set to one (Edit Widget › Challenge), else picks the
+    /// challenge to show: the open challenge if it's live, else any live one, else one starting soon, else the most
+    /// recently ended.
+    public static func load(credentials: Credentials?, journeyId chosen: String? = nil, api: BonflowerAPI = BonflowerAPI(),
+                            now: Date = Date()) async -> LoadResult {
         guard let creds = credentials, creds.isSignedIn else { return .signedOut }
         let journeyId: String?
-        do {
-            journeyId = try await pickJourney(creds: creds, api: api)
-        } catch APIError.signedOut {
-            return .signedOut
-        } catch {
-            journeyId = creds.current   // /api/home unreachable: fall back to the open challenge
+        if let chosen {
+            // A challenge this phone no longer holds a sign-in for (left it, or signed in again without it).
+            guard creds.tokens[chosen] != nil else { return .noChallenge }
+            journeyId = chosen
+        } else {
+            do {
+                journeyId = try await pickJourney(creds: creds, api: api)
+            } catch APIError.signedOut {
+                return .signedOut
+            } catch {
+                journeyId = creds.current   // /api/home unreachable: fall back to the open challenge
+            }
         }
         guard let jid = journeyId, let token = creds.tokens[jid] else {
-            return journeyId == nil ? .noChallenge : .offline(SummaryCache.load())
+            return journeyId == nil ? .noChallenge : .offline(SummaryCache.load(journeyId))
         }
         do {
             let board = try await api.board(token: token)
@@ -93,8 +101,22 @@ public enum WidgetLoader {
         } catch APIError.signedOut {
             return .signedOut
         } catch {
-            return .offline(SummaryCache.load())
+            return .offline(SummaryCache.load(jid))
         }
+    }
+
+    /// The challenges this phone can show, for the widget's picker: name and id, live ones first. Falls back to the
+    /// saved copies when /api/home can't be reached.
+    public static func challenges(credentials: Credentials?, api: BonflowerAPI = BonflowerAPI()) async -> [(id: String, name: String)] {
+        guard let creds = credentials, let token = creds.homeToken else { return [] }
+        let have = Set(creds.tokens.keys)
+        if let home = try? await api.home(token: token) {
+            let rank = ["live": 0, "lobby": 1]
+            return home.spaces.filter { have.contains($0.id) }
+                .sorted { (rank[$0.state ?? ""] ?? 2, $0.name ?? "") < (rank[$1.state ?? ""] ?? 2, $1.name ?? "") }
+                .map { ($0.id, $0.name ?? "Challenge") }
+        }
+        return SummaryCache.known().filter { have.contains($0.id) }
     }
 
     /// A choice picked in the widget (one write: the widget never changes a logged cell). The cached summary changes
@@ -105,7 +127,7 @@ public enum WidgetLoader {
                            credentials: Credentials?, api: BonflowerAPI = BonflowerAPI(),
                            changed: (() -> Void)? = nil) async -> Bool {
         guard let token = credentials?.tokens[journeyId] else { return false }
-        let before = SummaryCache.load()
+        let before = SummaryCache.load(journeyId)
         if let b = before, b.journeyId == journeyId {
             SummaryCache.save(b.setting(status, commitment: commitmentId, on: day))
             changed?()
@@ -114,7 +136,7 @@ public enum WidgetLoader {
             try await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: status)
             return true
         } catch {
-            SummaryCache.save(before)
+            if let before { SummaryCache.save(before) }
             return false
         }
     }

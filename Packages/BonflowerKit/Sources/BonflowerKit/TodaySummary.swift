@@ -52,14 +52,18 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         public var hue: Int?
         public var loggedToday: Bool
         public var lastActive: Date?
+        /// Their last check-in you can see (the board's lastCheckIn; servers before Dec 4 don't send it).
+        public var lastCheckIn: Date? = nil
         public var cells: [FriendCell]
         /// Their drawing (png / jpeg / webp bytes). Not cached: the cache stays small.
         public var avatar: Data?
 
-        enum CodingKeys: String, CodingKey { case id, name, hue, loggedToday, lastActive, cells }
+        enum CodingKeys: String, CodingKey { case id, name, hue, loggedToday, lastActive, lastCheckIn, cells }
 
-        public init(id: String, name: String, hue: Int?, loggedToday: Bool, lastActive: Date? = nil, cells: [FriendCell] = [], avatar: Data? = nil) {
-            self.id = id; self.name = name; self.hue = hue; self.loggedToday = loggedToday; self.lastActive = lastActive; self.cells = cells; self.avatar = avatar
+        public init(id: String, name: String, hue: Int?, loggedToday: Bool, lastActive: Date? = nil, lastCheckIn: Date? = nil,
+                    cells: [FriendCell] = [], avatar: Data? = nil) {
+            self.id = id; self.name = name; self.hue = hue; self.loggedToday = loggedToday; self.lastActive = lastActive
+            self.lastCheckIn = lastCheckIn; self.cells = cells; self.avatar = avatar
         }
 
         /// Their marks for one day: today's, or yesterday's (rows that existed then).
@@ -165,6 +169,7 @@ public extension TodaySummary {
                 hue: m.hue?.degrees,
                 loggedToday: (m.cells ?? [:]).values.contains { $0[today] != nil && $0[today] != "autoFail" },
                 lastActive: m.lastActive.map { Date(timeIntervalSince1970: $0 / 1000) },
+                lastCheckIn: m.lastCheckIn.map { Date(timeIntervalSince1970: $0 / 1000) },
                 cells: cells,
                 avatar: Self.imageData(fromDataURL: m.avatar)
             )

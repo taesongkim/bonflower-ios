@@ -143,7 +143,7 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
                 if stale { offlineMark }
                 if rows.count > 3 && phaseNote == nil {
-                    Strip(rows: ordered, colors: colors, size: rows.count > 5 ? 9 : 10,
+                    Strip(rows: ordered, colors: colors, size: 8,
                           window: pages > 1 ? pageNow * 3..<min(ordered.count, pageNow * 3 + 3) : nil)
                 } else {
                     if phaseNote == nil { Text(countText).font(.system(size: 12)).foregroundStyle(Palette.text3) }
@@ -157,7 +157,12 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
             } else {
                 HStack(alignment: .top, spacing: 8) {
-                    dayWindow(height: windowH, rowGap: Self.mediumGap) { y in mediumPanel(y) }
+                    mediumPanel(ordered, page: pageNow)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .frame(height: windowH, alignment: .top)
+                        .padding(.horizontal, 6).padding(.vertical, Self.mediumGap)
+                        .clipped()
+                        .padding(.horizontal, -6).padding(.vertical, -Self.mediumGap)
                     if pages > 1 && choosing == nil { Rail(page: pageNow, pages: pages, family: "medium") }
                 }
                 Spacer(minLength: 0)
@@ -165,17 +170,45 @@ struct TodayBoard: View {
         }
     }
 
-    private func mediumPanel(_ y: Bool) -> some View {
-        let list = mediumList(y)
+    /// Medium's rows for the shown day. The titles stay put when the day switches; only each row's cell slides
+    /// (Justin, Dec 4). Paging slides the whole list up or down.
+    private func mediumPanel(_ list: [DayRow], page pg: Int) -> some View {
         let shown = list.count <= 5 ? Array(list.prefix(3)) : list
-        let pg = list.count > 5 ? page("medium", y: y, count: list.count, size: 3) : 0
         return VStack(spacing: Self.mediumGap) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
-                rowView(r, y: y, index: i, list: shown, height: Self.mediumRow, cell: 26)
+                rowView(r, y: showingYesterday, index: i, list: shown, height: Self.mediumRow, cell: 26, slideCell: true)
             }
         }
-        .offset(y: -CGFloat(pg) * 3 * (Self.mediumRow + Self.mediumGap))
+        .offset(y: -CGFloat(list.count > 5 ? pg : 0) * 3 * (Self.mediumRow + Self.mediumGap))
         .animation(Motion.slide, value: pg)
+    }
+
+    /// One row's cell for both days side by side in a one-cell window, slid to the day that's showing. The day that
+    /// isn't showing draws its cell without a button, so a tap beside the window can't reach it.
+    private func slidingCell(_ r: DayRow, index: Int, list: [DayRow], size: CGFloat, picking: Bool) -> some View {
+        let gap: CGFloat = 12
+        let both = s.hasYesterday && s.phase == .active
+        return HStack(spacing: gap) {
+            if both { dayCell(r.row, y: true, index: index, list: list, size: size, picking: picking) }
+            dayCell(r.row, y: false, index: index, list: list, size: size, picking: picking)
+        }
+        .offset(x: both && !showingYesterday ? -(size + gap) : 0)
+        .animation(Motion.slide, value: showingYesterday)
+        .frame(width: size, height: size, alignment: .leading)
+        .padding(5)
+        .clipped()
+        .padding(-5)
+    }
+
+    @ViewBuilder private func dayCell(_ row: TodaySummary.Row, y: Bool, index: Int, list: [DayRow], size: CGFloat, picking: Bool) -> some View {
+        let shownDay = y == showingYesterday
+        if let mark = y ? row.yesterday : row.mark {
+            let r = DayRow(row: row, mark: mark)
+            cellButton(r, y: y, size: size, choosingThis: shownDay && picking, live: shownDay)
+                .overlay { if shownDay { celebration(r, y: y, index: index, list: list, size: size) } }
+        } else {
+            Color.clear.frame(width: size, height: size)
+        }
     }
 
     // MARK: Large
@@ -216,7 +249,6 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
                 if stale { offlineMark }
                 if phaseNote == nil { Text(countText).font(.system(size: 12)).foregroundStyle(Palette.text3) }
-                Hearts(s: s, size: 10)
             }
             .frame(height: 20)
             if let note = phaseNote {
@@ -233,26 +265,38 @@ struct TodayBoard: View {
                 }
                 .padding(.top, 8)
                 if pages == 1 && !s.friends.isEmpty {
-                    Rectangle().fill(Palette.rule).frame(height: 1).padding(.top, 10)
-                    HStack {
-                        Text("Friends today").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.text3)
-                        Spacer(minLength: 0)
-                        Text("\(s.friendsDoneCount) of \(s.friends.count) done").font(.system(size: 12)).foregroundStyle(Palette.text3)
+                    // The friends section only when all of it fits below the rows; otherwise none of it (Dec 4).
+                    ViewThatFits(in: .vertical) {
+                        largeFriends(few: few, n: n)
+                        Color.clear.frame(height: 0)
                     }
-                    .frame(height: 14)
-                    .padding(.top, 10)
-                    if few {
-                        VStack(spacing: 4) {
-                            ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f) }
-                        }
-                        .padding(.top, 8)
-                    } else {
-                        FaceStrip(friends: s.friends).padding(.top, 8)
-                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private func largeFriends(few: Bool, n: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(Palette.rule).frame(height: 1).padding(.top, 10)
+            HStack {
+                Text("Friends today").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.text3)
+                Spacer(minLength: 0)
+                Text("\(s.friendsDoneCount) of \(s.friends.count) done").font(.system(size: 12)).foregroundStyle(Palette.text3)
+            }
+            .frame(height: 14)
+            .padding(.top, 10)
+            if few {
+                VStack(spacing: 4) {
+                    ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f) }
+                }
+                .padding(.top, 8)
+            } else {
+                FaceStrip(friends: s.friends).padding(.top, 8)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Small
@@ -372,7 +416,7 @@ struct TodayBoard: View {
     }
 
     /// Icon, title (or the choices, while they're open), and the cell, for a row on day `y`.
-    private func rowView(_ r: DayRow, y: Bool, index: Int, list: [DayRow], height: CGFloat, cell: CGFloat) -> some View {
+    private func rowView(_ r: DayRow, y: Bool, index: Int, list: [DayRow], height: CGFloat, cell: CGFloat, slideCell: Bool = false) -> some View {
         let picking = y == showingYesterday && choosing == r.id
         return HStack(spacing: 9) {
             CommitmentTag(icon: r.row.icon, code: r.row.code, color: colors.fill, size: 16)
@@ -388,8 +432,12 @@ struct TodayBoard: View {
                 }
             }
             Spacer(minLength: 0)
-            cellButton(r, y: y, size: cell, choosingThis: picking)
-                .overlay { celebration(r, y: y, index: index, list: list, size: cell) }
+            if slideCell {
+                slidingCell(r, index: index, list: list, size: cell, picking: picking)
+            } else {
+                cellButton(r, y: y, size: cell, choosingThis: picking)
+                    .overlay { celebration(r, y: y, index: index, list: list, size: cell) }
+            }
         }
         .frame(height: height)
     }
@@ -413,9 +461,11 @@ struct TodayBoard: View {
     /// An empty cell you can still log is a button that opens (or closes) its choices; a logged cell isn't a button
     /// (a tap opens the app, where changes are made) and pops in as it's logged, the board's pop. A day that has
     /// closed shows its empty cells as dim blanks.
-    @ViewBuilder private func cellButton(_ r: DayRow, y: Bool, size: CGFloat, choosingThis: Bool) -> some View {
+    @ViewBuilder private func cellButton(_ r: DayRow, y: Bool, size: CGFloat, choosingThis: Bool, live: Bool = true) -> some View {
         let d = y ? s.yesterday : s.today
-        if r.mark == .open && s.canLog(d) {
+        if r.mark == .open && s.canLog(d) && !live {
+            CellView(mark: .open, colors: colors, size: size, open: true)
+        } else if r.mark == .open && s.canLog(d) {
             Button(intent: SelectCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: d)) {
                 ZStack {
                     CellView(mark: .open, colors: colors, size: size, open: true)
@@ -522,32 +572,41 @@ struct Hearts: View {
     }
 }
 
-/// Every row's cell in a line of mini cells, in the list's own order, with one outline around the ones on the page
-/// that's showing; the outline slides and stretches as the page changes.
+/// Where the list is: one dot per row, in the list's own order (filled once logged, half-tint for didn't happen, a
+/// ring while empty), and one capsule around the dots of the rows in view that slides and stretches as the page
+/// changes. Dots, not squares, so a row of squares always means cells (Justin, Dec 4).
 struct Strip: View {
     let rows: [DayRow]
     let colors: CellColors
     let size: CGFloat
     var window: Range<Int>? = nil
+    static let gap: CGFloat = 5
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(rows) { r in
-                CellView(mark: r.mark, colors: colors, size: size, open: true, glyphs: false)
-            }
+        HStack(spacing: Self.gap) {
+            ForEach(rows) { r in dot(r.mark) }
         }
+        .padding(.horizontal, 4)
         .overlay(alignment: .leading) {
             if let w = window, !w.isEmpty {
-                RoundedRectangle(cornerRadius: size * 0.3 + 1, style: .continuous)
+                Capsule(style: .continuous)
                     .strokeBorder(Palette.text.opacity(0.5), lineWidth: 1)
-                    .frame(width: CGFloat(w.count) * size + CGFloat(w.count - 1) * 3 + 4, height: size + 4)
-                    .offset(x: CGFloat(w.lowerBound) * (size + 3) - 2)
+                    .frame(width: CGFloat(w.count) * size + CGFloat(w.count - 1) * Self.gap + 8, height: size + 8)
+                    .offset(x: CGFloat(w.lowerBound) * (size + Self.gap))
                     .animation(Motion.slide, value: w.lowerBound)
                     .animation(Motion.slide, value: w.count)
             }
         }
         .accessibilityElement()
         .accessibilityLabel("\(rows.filter { $0.mark != .open }.count) of \(rows.count) logged")
+    }
+
+    @ViewBuilder func dot(_ m: TodaySummary.Mark) -> some View {
+        switch m {
+        case .done, .skip: Circle().fill(colors.fill).frame(width: size, height: size)
+        case .fail: Circle().fill(colors.failFill).frame(width: size, height: size)
+        case .open: Circle().strokeBorder(Palette.line2, lineWidth: 1).frame(width: size, height: size)
+        }
     }
 }
 

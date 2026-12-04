@@ -60,28 +60,57 @@ public enum CredentialStore {
     }
 }
 
-/// The last good summary, for the widget to show when it can't reach the server. Kept in the same shared Keychain
-/// group as the sign-in (no App Group needed). No titles of anyone else's rows are ever in it: the board never sends
-/// a friend's private titles.
+/// The last good summary of each challenge, for the widget to show when it can't reach the server (and for redraws
+/// right after a tap). Kept in the same shared Keychain group as the sign-in (no App Group needed). No titles of
+/// anyone else's rows are ever in it: the board never sends a friend's private titles.
 public enum SummaryCache {
     static let service = "com.bonflower.ios.summary"
 
-    public static func load() -> TodaySummary? {
-        guard let data = KeychainItem.read(service: service) else { return nil }
+    /// One item holds every challenge's copy; `latest` is the last one saved.
+    struct Store: Codable {
+        var latest: String?
+        var byJourney: [String: TodaySummary] = [:]
+    }
+
+    static func read() -> Store {
+        guard let data = KeychainItem.read(service: service) else { return Store() }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .secondsSince1970
-        guard var s = try? d.decode(TodaySummary.self, from: data) else { return nil }
+        if let store = try? d.decode(Store.self, from: data) { return store }
+        // Builds up to 12 kept a single summary.
+        if let one = try? d.decode(TodaySummary.self, from: data) { return Store(latest: one.journeyId, byJourney: [one.journeyId: one]) }
+        return Store()
+    }
+
+    static func write(_ store: Store?) {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .secondsSince1970
+        KeychainItem.write(service: service, data: store.flatMap { $0.byJourney.isEmpty ? nil : try? e.encode($0) })
+        if let store, !store.byJourney.isEmpty { AvatarCache.keep(store.byJourney.values.flatMap(\.everyone)) } else { AvatarCache.clear() }
+    }
+
+    /// The saved copy of `journeyId`, or of the last challenge saved when it's nil.
+    public static func load(_ journeyId: String? = nil) -> TodaySummary? {
+        let store = read()
+        guard let id = journeyId ?? store.latest, var s = store.byJourney[id] else { return nil }
         // Faces come back from their own files, so a redraw from the saved copy still shows everyone's drawing.
         s.friends = s.friends.map { var f = $0; f.avatar = AvatarCache.load(f.id); return f }
         if let id = s.me?.id { s.me?.avatar = AvatarCache.load(id) }
         return s
     }
 
+    /// Saves one challenge's copy; nil forgets every challenge (signed out).
     public static func save(_ s: TodaySummary?) {
-        let e = JSONEncoder()
-        e.dateEncodingStrategy = .secondsSince1970
-        KeychainItem.write(service: service, data: s.flatMap { try? e.encode($0) })
-        if let s { AvatarCache.keep(s.everyone) } else { AvatarCache.clear() }
+        guard let s else { write(nil); return }
+        var store = read()
+        store.byJourney[s.journeyId] = s
+        store.latest = s.journeyId
+        write(store)
+    }
+
+    /// The challenges there's a saved copy of, by name (the widget's challenge picker uses it offline).
+    public static func known() -> [(id: String, name: String)] {
+        read().byJourney.values.map { ($0.journeyId, $0.challengeName) }.sorted { $0.name < $1.name }
     }
 }
 

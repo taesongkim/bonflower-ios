@@ -12,17 +12,19 @@ struct Entry: TimelineEntry {
 /// Both widgets' timelines. After a tap on the widget (UIStore.isQuick) the saved copy is drawn straight away, with
 /// no network; otherwise the board is fetched.
 enum Timelines {
-    static func make(now: Date = Date(), style: FriendsStyle = .rings) async -> Timeline<Entry> {
+    /// `journeyId`: the challenge the widget was set to, or nil to follow the app.
+    static func make(now: Date = Date(), style: FriendsStyle = .rings, journeyId: String? = nil) async -> Timeline<Entry> {
         let ui = UIStore.load(now: now)
         let cal = Calendar.current
         let result: LoadResult
         let quick: Bool
-        if UIStore.isQuick(now: now), let cached = SummaryCache.load() {
+        if UIStore.isQuick(now: now), let id = journeyId ?? AutoChallenge.id, let cached = SummaryCache.load(id) {
             result = .summary(cached.rolledOver(to: Day.local(now, calendar: cal)))
             quick = true
         } else {
-            result = await WidgetLoader.load(credentials: CredentialStore.load(), now: now)
+            result = await WidgetLoader.load(credentials: CredentialStore.load(), journeyId: journeyId, now: now)
             quick = false
+            if journeyId == nil, case .summary(let s) = result { AutoChallenge.id = s.journeyId }
         }
         var shown = ui
         shown.celebrate = ui.celebrating(now)
@@ -56,34 +58,36 @@ enum Timelines {
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(next)))
     }
 
-    static func snapshot(isPreview: Bool, style: FriendsStyle = .rings) async -> Entry {
+    static func snapshot(isPreview: Bool, style: FriendsStyle = .rings, journeyId: String? = nil) async -> Entry {
         if isPreview { return Entry(date: Date(), result: .summary(Samples.group), style: style) }
-        if let cached = SummaryCache.load() { return Entry(date: Date(), result: .summary(cached), ui: UIStore.load(), style: style) }
-        return Entry(date: Date(), result: await WidgetLoader.load(credentials: CredentialStore.load()), style: style)
+        if let cached = SummaryCache.load(journeyId ?? AutoChallenge.id) { return Entry(date: Date(), result: .summary(cached), ui: UIStore.load(), style: style) }
+        return Entry(date: Date(), result: await WidgetLoader.load(credentials: CredentialStore.load(), journeyId: journeyId), style: style)
     }
 }
 
-struct TodayProvider: TimelineProvider {
+/// Today and Friends (Medium): Edit Widget picks the challenge.
+struct TodayProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: Date(), result: .summary(.sample)) }
 
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        Task { completion(await Timelines.snapshot(isPreview: context.isPreview)) }
+    func snapshot(for configuration: ChallengeConfig, in context: Context) async -> Entry {
+        await Timelines.snapshot(isPreview: context.isPreview, journeyId: configuration.challenge?.id)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        Task { completion(await Timelines.make()) }
+    func timeline(for configuration: ChallengeConfig, in context: Context) async -> Timeline<Entry> {
+        await Timelines.make(journeyId: configuration.challenge?.id)
     }
 }
 
+/// Whole group: Edit Widget picks the style and the challenge.
 struct FriendsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: Date(), result: .summary(Samples.group)) }
 
     func snapshot(for configuration: FriendsConfig, in context: Context) async -> Entry {
-        await Timelines.snapshot(isPreview: context.isPreview, style: configuration.style)
+        await Timelines.snapshot(isPreview: context.isPreview, style: configuration.style, journeyId: configuration.challenge?.id)
     }
 
     func timeline(for configuration: FriendsConfig, in context: Context) async -> Timeline<Entry> {
-        await Timelines.make(style: configuration.style)
+        await Timelines.make(style: configuration.style, journeyId: configuration.challenge?.id)
     }
 }
 

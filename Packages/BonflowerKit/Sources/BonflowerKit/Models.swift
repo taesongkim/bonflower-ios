@@ -79,6 +79,8 @@ public struct BoardResponse: Decodable, Sendable {
         public var isYou: Bool?
         /// Milliseconds since 1970: the later of their last visit and their last check-in you can see.
         public var lastActive: Double?
+        /// Milliseconds since 1970: their latest check-in you can see (added Dec 4; older servers leave it out).
+        public var lastCheckIn: Double?
         public var standing: Standing?
         public var commitments: [Commitment]?
         /// commitmentId → day → "done" | "skip" | "fail" | "autoFail"

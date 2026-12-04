@@ -79,7 +79,7 @@ struct LogCellIntent: AppIntent {
                                credentials: CredentialStore.load(),
                                changed: {
                                    // This log finished the day: the redraw carries the board's day-complete glow.
-                                   if let s = SummaryCache.load(), s.journeyId == j, let n = s.completedRows(on: d) {
+                                   if let s = SummaryCache.load(j), s.journeyId == j, let n = s.completedRows(on: d) {
                                        UIStore.update { $0.celebrate = Celebration(day: d, commitmentId: c, at: Date(), rows: n) }
                                    }
                                    WidgetCenter.shared.reloadAllTimelines()
@@ -167,9 +167,10 @@ enum FriendsStyle: String, AppEnum {
 
 struct FriendsConfig: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Friends"
-    static var description = IntentDescription("Choose how the widget shows your group.")
+    static var description = IntentDescription("Choose how the widget shows your group, and which challenge.")
 
     @Parameter(title: "Show", default: .rings) var style: FriendsStyle
+    @Parameter(title: "Challenge") var challenge: ChallengeEntity?
 
     init() {}
 
