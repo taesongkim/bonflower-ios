@@ -93,6 +93,26 @@ targets:
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: Bonflower Widget App Store
 
+  # Renders the widgets to PNGs in the simulator (Snapshots/), for looking at designs without a phone.
+  WidgetSnapshots:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes:
+          - BonflowerWidget.swift
+          - Info.plist
+          - "*.entitlements"
+      - Snapshots
+    dependencies:
+      - package: BonflowerKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.bonflower.ios.snapshots
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: NO
+
 schemes:
   Bonflower:
     build:
@@ -103,3 +123,11 @@ schemes:
       config: Debug
     archive:
       config: Release
+  WidgetSnapshots:
+    build:
+      targets:
+        WidgetSnapshots: [test]
+    test:
+      config: Debug
+      targets:
+        - WidgetSnapshots

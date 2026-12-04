@@ -77,8 +77,8 @@ struct CommitmentTag: View {
 
     var body: some View {
         Group {
-            if let icon, UIImage(named: "ic-\(icon)") != nil {
-                Image("ic-\(icon)").renderingMode(.template).resizable().scaledToFit()
+            if let icon, UIImage(named: "ic-\(icon)", in: widgetBundle, with: nil) != nil {
+                Image("ic-\(icon)", bundle: widgetBundle).renderingMode(.template).resizable().scaledToFit()
             } else {
                 Text(code ?? "•")
                     .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
@@ -90,6 +90,10 @@ struct CommitmentTag: View {
         .frame(width: size, height: size)
     }
 }
+
+/// The bundle holding Icons.xcassets: the widget extension, or the snapshot test bundle.
+private final class BundleToken {}
+let widgetBundle = Bundle(for: BundleToken.self)
 
 /// A player's face: their drawing when it's an image, else their initial on their color.
 struct Face: View {

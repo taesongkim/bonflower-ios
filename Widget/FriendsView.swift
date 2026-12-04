@@ -15,7 +15,7 @@ struct FriendsView: View {
     }
 }
 
-private struct FriendsList: View {
+struct FriendsList: View {
     let s: TodaySummary
     let family: WidgetFamily
     let stale: Bool

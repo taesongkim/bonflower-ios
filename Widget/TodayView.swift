@@ -15,7 +15,7 @@ struct TodayView: View {
     }
 }
 
-private struct TodayBoard: View {
+struct TodayBoard: View {
     let s: TodaySummary
     let family: WidgetFamily
     let stale: Bool

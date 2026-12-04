@@ -28,9 +28,24 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E "error:|warning: .*BonflowerKit|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Widget snapshots (simulator)
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          echo "Simulator $UDID"
+          set -o pipefail
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild -project Bonflower.xcodeproj -scheme WidgetSnapshots \
+            -destination "id=$UDID" test | tee snapshots.log | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" || true
+          ls snapshots
+      - name: Upload snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget-snapshots
+          path: snapshots/*.png
+          if-no-files-found: ignore
       - name: Upload log on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: build.log
+          path: "*.log"
