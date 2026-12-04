@@ -103,22 +103,26 @@ struct TodayBoard: View {
         return min(max(0, ui.page(key)), pages - 1)
     }
 
-    /// The two days side by side in a clipped window of `height`, slid to the day that's showing.
-    @ViewBuilder func dayWindow<P: View>(height: CGFloat, @ViewBuilder panel: @escaping (Bool) -> P) -> some View {
-        if s.hasYesterday && s.phase == .active {
-            GeometryReader { geo in
-                HStack(alignment: .top, spacing: 24) {
-                    panel(true).frame(width: geo.size.width, height: height, alignment: .top).clipped()
-                    panel(false).frame(width: geo.size.width, height: height, alignment: .top).clipped()
+    /// The two days side by side in a clipped window of `height`, slid to the day that's showing. The window reaches
+    /// a little past the list on every side (`inset`: 6 across, the row gap up and down) so the day-complete glow and
+    /// the open cell's ring aren't cut off at the edges, without showing the next page.
+    @ViewBuilder func dayWindow<P: View>(height: CGFloat, rowGap: CGFloat, @ViewBuilder panel: @escaping (Bool) -> P) -> some View {
+        let h: CGFloat = 6, v = rowGap
+        let days = s.hasYesterday && s.phase == .active ? [true, false] : [false]
+        GeometryReader { geo in
+            let w = geo.size.width
+            HStack(alignment: .top, spacing: 24 - 2 * h) {
+                ForEach(days, id: \.self) { y in
+                    panel(y).padding(.horizontal, h).padding(.vertical, v)
+                        .frame(width: w, height: geo.size.height, alignment: .top).clipped()
                 }
-                .offset(x: showingYesterday ? 0 : -(geo.size.width + 24))
-                .animation(Motion.slide, value: showingYesterday)
             }
-            .frame(height: height)
-            .clipped()
-        } else {
-            panel(false).frame(maxWidth: .infinity, alignment: .top).frame(height: height, alignment: .top).clipped()
+            .offset(x: days.count == 2 && !showingYesterday ? -(w + 24 - 2 * h) : 0)
+            .animation(Motion.slide, value: showingYesterday)
         }
+        .clipped()
+        .padding(.horizontal, -h).padding(.vertical, -v)
+        .frame(height: height)
     }
 
     // MARK: Medium
@@ -153,7 +157,7 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
             } else {
                 HStack(alignment: .top, spacing: 8) {
-                    dayWindow(height: windowH) { y in mediumPanel(y) }
+                    dayWindow(height: windowH, rowGap: Self.mediumGap) { y in mediumPanel(y) }
                     if pages > 1 && choosing == nil { Rail(page: pageNow, pages: pages, family: "medium") }
                 }
                 Spacer(minLength: 0)
@@ -222,7 +226,7 @@ struct TodayBoard: View {
                     Segmented(s: s, showingYesterday: showingYesterday, dot: yesterdayWaiting).padding(.top, 10)
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    dayWindow(height: windowH) { y in largePanel(y) }
+                    dayWindow(height: windowH, rowGap: 2) { y in largePanel(y) }
                     if pages > 1 && choosing == nil {
                         Rail(page: pageNow, pages: pages, family: "large").frame(height: windowH)
                     }
