@@ -4,6 +4,8 @@ public enum APIError: Error, Equatable {
     /// 401: the token was signed out or revoked. The widget asks you to open the app.
     case signedOut
     case http(Int)
+    /// A 4xx with the server's error code (dayClosed, needsFinal, paused, badStatus…).
+    case refused(Int, String?)
     case badResponse
 }
 
@@ -21,6 +23,26 @@ public struct BonflowerAPI: Sendable {
 
     public func home(token: String) async throws -> HomeResponse { try await get("/api/home", token: token) }
     public func board(token: String) async throws -> BoardResponse { try await get("/api/board", token: token) }
+
+    /// PUT /api/me/entries: log one cell. status is done | skip | fail | clear ("clear" un-logs; older servers
+    /// without the `undo` flag answer 400 badStatus). Throws APIError.refused with the server's code on a 4xx.
+    public func setEntry(token: String, commitmentId: String, date: String, status: String) async throws {
+        var req = URLRequest(url: base.appendingPathComponent("api/me/entries"))
+        req.httpMethod = "PUT"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("BonflowerWidget/1", forHTTPHeaderField: "X-Bonflower-Client")
+        req.timeoutInterval = 15
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["commitmentId": commitmentId, "date": date, "status": status])
+        let (data, res) = try await session.data(for: req)
+        guard let http = res as? HTTPURLResponse else { throw APIError.badResponse }
+        if http.statusCode == 401 { throw APIError.signedOut }
+        guard (200..<300).contains(http.statusCode) else {
+            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let code = body?["error"] as? String   // http.ts errorResponse: { error: code, message }
+            throw APIError.refused(http.statusCode, code)
+        }
+    }
 
     func get<T: Decodable>(_ path: String, token: String) async throws -> T {
         var req = URLRequest(url: base.appendingPathComponent(String(path.dropFirst())))
@@ -73,6 +95,27 @@ public enum WidgetLoader {
             return .signedOut
         } catch {
             return .offline(SummaryCache.load())
+        }
+    }
+
+    /// A tap on a widget cell. The cached summary changes first so the widget redraws at once; if the server says
+    /// no, the cache goes back. WidgetKit reloads the timeline after the intent, which fetches the real board.
+    @discardableResult
+    public static func log(journeyId: String, commitmentId: String, day: String, status: String,
+                           credentials: Credentials?, api: BonflowerAPI = BonflowerAPI()) async -> Bool {
+        guard let token = credentials?.tokens[journeyId] else { return false }
+        let before = SummaryCache.load()
+        if let b = before, b.journeyId == journeyId { SummaryCache.save(b.setting(status, commitment: commitmentId, on: day)) }
+        do {
+            try await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: status)
+            return true
+        } catch APIError.refused(400, _) where status == "clear" {
+            // No un-log on this server: wrap around to done instead of getting stuck.
+            if let b = before, b.journeyId == journeyId { SummaryCache.save(b.setting("done", commitment: commitmentId, on: day)) }
+            return (try? await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: "done")) != nil
+        } catch {
+            SummaryCache.save(before)
+            return false
         }
     }
 

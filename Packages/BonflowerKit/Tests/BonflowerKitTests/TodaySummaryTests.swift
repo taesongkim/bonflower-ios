@@ -24,6 +24,35 @@ final class TodaySummaryTests: XCTestCase {
         XCTAssertEqual(s.friends.map(\.name), ["Sam", "Ari"])
         XCTAssertEqual(s.friends.map(\.loggedToday), [true, false])
         XCTAssertEqual(s.friends.map(\.hue), [150, nil])
+        // Friends' cells for today, with icons; a private row has none. Raster avatars only.
+        XCTAssertEqual(s.friends[0].cells.map(\.mark), [.skip])
+        XCTAssertNil(s.friends[0].cells[0].icon)
+        XCTAssertEqual(s.friends[1].cells.map(\.mark), [.fail])
+        XCTAssertNotNil(s.friends[0].avatar)
+        XCTAssertNil(s.friends[1].avatar, "svg avatars aren't shown")
+        XCTAssertNotNil(s.friends[0].lastActive)
+    }
+
+    func testYesterdayAndLogging() throws {
+        let s = try XCTUnwrap(TodaySummary(board: fixture()))
+        XCTAssertEqual(s.yesterday, "2026-12-03")
+        XCTAssertTrue(s.hasYesterday)
+        XCTAssertEqual(s.rows.map(\.yesterday), [.done, .open])
+        XCTAssertEqual(s.rows.map(\.lockIn), [true, false])
+        XCTAssertEqual(s.rows.map(\.icon), [nil, "book"])
+        XCTAssertTrue(s.canLog("2026-12-04"))
+        XCTAssertTrue(s.canLog("2026-12-03"))
+        XCTAssertFalse(s.canLog("2026-12-02"), "closed day")
+        // The tap cycle; Level 2 never logs a Fail from the widget.
+        XCTAssertEqual(TodaySummary.next(after: .open, lockIn: false), "done")
+        XCTAssertEqual(TodaySummary.next(after: .done, lockIn: false), "skip")
+        XCTAssertEqual(TodaySummary.next(after: .skip, lockIn: false), "fail")
+        XCTAssertEqual(TodaySummary.next(after: .skip, lockIn: true), "clear")
+        XCTAssertEqual(TodaySummary.next(after: .fail, lockIn: false), "clear")
+        // Optimistic update.
+        let t = s.setting("skip", commitment: "c2", on: "2026-12-03")
+        XCTAssertEqual(t.rows[1].yesterday, .skip)
+        XCTAssertEqual(t.setting("clear", commitment: "c1", on: "2026-12-04").rows[0].mark, .open)
     }
 
     func testRolloverClearsMarks() throws {
@@ -33,6 +62,8 @@ final class TodaySummaryTests: XCTestCase {
         XCTAssertEqual(t.dayNumber, 5)
         XCTAssertTrue(t.rows.allSatisfy { $0.mark == .open })
         XCTAssertTrue(t.friends.allSatisfy { !$0.loggedToday })
+        XCTAssertEqual(t.rows.map(\.yesterday), [.done, .open], "today's marks become yesterday's")
+        XCTAssertTrue(t.canLog("2026-12-05"))
         XCTAssertEqual(s.rolledOver(to: "2026-12-04"), s, "same day: unchanged")
         XCTAssertEqual(s.rolledOver(to: "2027-01-01").phase, .ended)
     }

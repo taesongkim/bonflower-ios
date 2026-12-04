@@ -8,22 +8,19 @@ struct TodayView: View {
 
     var body: some View {
         switch entry.result {
-        case .summary(let s): SummaryView(s: s, family: family, stale: false)
-        case .offline(let s?): SummaryView(s: s, family: family, stale: true)
-        case .offline(nil): Message(family: family, title: "Can't reach Bonflower", detail: "Trying again soon.")
-        case .signedOut: Message(family: family, title: "Open Bonflower", detail: "Sign in to see today here.")
-        case .noChallenge: Message(family: family, title: "No challenge yet", detail: "Join one in Bonflower.")
+        case .summary(let s): TodayBoard(s: s, family: family, stale: false)
+        case .offline(let s?): TodayBoard(s: s, family: family, stale: true)
+        default: messageFor(entry.result, family: family)
         }
     }
 }
 
-// MARK: - The summary, per size
-
-private struct SummaryView: View {
+private struct TodayBoard: View {
     let s: TodaySummary
     let family: WidgetFamily
     let stale: Bool
 
+    var colors: CellColors { CellColors(hue: s.myHue) }
     var mine: Color { .player(s.myHue) }
 
     var body: some View {
@@ -31,83 +28,107 @@ private struct SummaryView: View {
         case .accessoryCircular: circular
         case .accessoryRectangular: rectangular
         case .accessoryInline: Text(inlineText)
-        case .systemMedium: medium
-        default: small
+        case .systemSmall: small
+        case .systemLarge: large
+        default: medium
         }
     }
 
-    // Small: name, "2 of 3", one mark per commitment, then day and lives.
+    // MARK: Home Screen
+
     private var small: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(s.challengeName)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.text2)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            headline
-            Marks(rows: s.rows, color: mine)
-            Spacer(minLength: 0)
-            footer
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // Medium: the small layout, plus friends' colors (filled = logged today).
-    private var medium: some View {
-        HStack(alignment: .top, spacing: 16) {
-            small
-            VStack(alignment: .leading, spacing: 8) {
-                Text(s.friends.isEmpty ? " " : "Friends today")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.text2)
-                Friends(friends: s.friends)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                Text(s.challengeName).font(.caption.weight(.semibold)).foregroundStyle(Palette.text2).lineLimit(1)
                 Spacer(minLength: 0)
-                if !s.friends.isEmpty {
-                    Text("\(s.friendsLoggedCount) of \(s.friends.count) logged")
-                        .font(.caption2)
-                        .foregroundStyle(Palette.text3)
-                }
+                if stale { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(Palette.text3) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder private var headline: some View {
-        switch s.phase {
-        case .lobby:
-            Text(s.daysUntilStart == 1 ? "Starts tomorrow" : "Starts in \(s.daysUntilStart ?? 0) days")
-                .font(.headline).foregroundStyle(Palette.text)
-        case .ended:
-            Text("Finished").font(.headline).foregroundStyle(Palette.text)
-        case .active:
-            if s.isOut {
-                Text("Out of lives").font(.headline).foregroundStyle(Palette.text)
-            } else if s.rows.isEmpty {
-                Text("No commitments").font(.headline).foregroundStyle(Palette.text)
+            if let note = phaseNote {
+                Spacer(minLength: 0)
+                Text(note).font(.headline).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(s.loggedCount)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(Palette.text)
-                    Text("of \(s.rows.count) today").font(.subheadline).foregroundStyle(Palette.text2)
-                }
-                .contentTransition(.numericText())
+                Spacer(minLength: 0)
+                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 24, titles: false)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                if let d = s.dayNumber { Text("Day \(d)") }
+                Spacer(minLength: 0)
+                lives
+            }
+            .font(.caption2).foregroundStyle(Palette.text3)
+        }
+    }
+
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            if let note = phaseNote {
+                Spacer(minLength: 0)
+                Text(note).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+            } else {
+                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 26, titles: true)
+                Spacer(minLength: 0)
             }
         }
     }
 
-    private var footer: some View {
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if let note = phaseNote {
+                Text(note).font(.title3.weight(.semibold)).foregroundStyle(Palette.text).padding(.vertical, 8)
+            } else {
+                MyGrid(s: s, rows: Array(s.rows.prefix(5)), cell: 30, titles: true)
+            }
+            if !s.friends.isEmpty {
+                Rectangle().fill(Palette.soft).frame(height: 1).padding(.vertical, 2)
+                Text("Friends").font(.caption.weight(.semibold)).foregroundStyle(Palette.text2)
+                ForEach(s.friends.prefix(4)) { f in FriendRow(f: f, today: s.today) }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var header: some View {
         HStack(spacing: 6) {
-            if let d = s.dayNumber { Text("Day \(d) of \(s.totalDays)") }
-            if let left = s.livesLeft, let total = s.livesTotal, s.phase != .lobby {
-                Lives(left: left, total: total, color: mine)
+            Text(s.challengeName).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+            if let d = s.dayNumber {
+                Text("Day \(d) of \(s.totalDays)").font(.caption).foregroundStyle(Palette.text3).lineLimit(1)
             }
-            if stale { Image(systemName: "wifi.slash").imageScale(.small) }
+            Spacer(minLength: 0)
+            if stale { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(Palette.text3) }
+            lives.font(.caption2)
         }
-        .font(.caption2)
-        .foregroundStyle(Palette.text3)
-        .lineLimit(1)
     }
 
-    // Lock screen
+    @ViewBuilder private var lives: some View {
+        if let left = s.livesLeft, let total = s.livesTotal, s.phase != .lobby {
+            HStack(spacing: 1) {
+                ForEach(0..<min(total, 5), id: \.self) { i in
+                    Image(systemName: i < left ? "heart.fill" : "heart")
+                        .foregroundStyle(i < left ? mine : Palette.text3)
+                }
+            }
+            .imageScale(.small)
+            .accessibilityElement()
+            .accessibilityLabel("\(left) of \(total) lives left")
+        }
+    }
+
+    /// Text in place of the grid before the start, after the end, when you're out, or with no commitments.
+    private var phaseNote: String? {
+        switch s.phase {
+        case .lobby: return s.daysUntilStart == 1 ? "Starts tomorrow" : "Starts in \(s.daysUntilStart ?? 0) days"
+        case .ended: return "Finished"
+        case .active: return s.isOut ? "Out of lives" : s.rows.isEmpty ? "No commitments yet" : nil
+        }
+    }
+
+    // MARK: Lock Screen
+
     private var circular: some View {
         Gauge(value: Double(s.loggedCount), in: 0...Double(max(1, s.rows.count))) {
             Text("Today")
@@ -120,7 +141,7 @@ private struct SummaryView: View {
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(s.challengeName).font(.headline).lineLimit(1)
-            Text(s.phase == .active ? "\(s.loggedCount) of \(s.rows.count) logged today" : (s.phase == .lobby ? "Starts in \(s.daysUntilStart ?? 0) days" : "Finished"))
+            Text(s.phase == .active ? "\(s.loggedCount) of \(s.rows.count) logged today" : (phaseNote ?? ""))
             if let d = s.dayNumber, let left = s.livesLeft {
                 Text("Day \(d) · \(left) \(left == 1 ? "life" : "lives") left").foregroundStyle(.secondary)
             }
@@ -133,100 +154,54 @@ private struct SummaryView: View {
     }
 }
 
-// MARK: - Pieces
-
-/// One mark per commitment: filled = done, slashed = skip, × = didn't happen, ring = not logged yet.
-private struct Marks: View {
+/// Your rows as a slice of the board: the icon tag (and title on wider widgets), then yesterday's and today's cells.
+/// A cell you can still log is a button: each tap moves it one step (empty → done → skip → didn't happen → empty).
+struct MyGrid: View {
+    let s: TodaySummary
     let rows: [TodaySummary.Row]
-    let color: Color
+    let cell: CGFloat
+    let titles: Bool
+
+    var colors: CellColors { CellColors(hue: s.myHue) }
+    var days: [String] { s.hasYesterday ? [s.yesterday, s.today] : [s.today] }
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(rows.prefix(6)) { r in
-                ZStack {
-                    switch r.mark {
-                    case .done:
-                        Circle().fill(color)
-                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(Palette.bg)
-                    case .skip:
-                        Circle().strokeBorder(color, lineWidth: 1.5)
-                        Image(systemName: "minus").font(.system(size: 8, weight: .heavy)).foregroundStyle(color)
-                    case .fail:
-                        Circle().strokeBorder(Palette.text3, lineWidth: 1.5)
-                        Image(systemName: "xmark").font(.system(size: 7, weight: .heavy)).foregroundStyle(Palette.text3)
-                    case .open:
-                        Circle().strokeBorder(Palette.soft, lineWidth: 2)
+        Grid(alignment: .leading, horizontalSpacing: titles ? 8 : 6, verticalSpacing: titles ? 5 : 6) {
+            GridRow {
+                Color.clear.frame(width: 1, height: 1).gridCellUnsizedAxes([.horizontal, .vertical])
+                if titles { Color.clear.frame(height: 1).gridCellUnsizedAxes(.vertical) }
+                ForEach(days, id: \.self) { d in
+                    DayHeader(day: d, isToday: d == s.today).frame(width: cell)
+                }
+            }
+            ForEach(rows) { r in
+                GridRow {
+                    CommitmentTag(icon: r.icon, code: r.code, color: colors.fill, size: cell * 0.62)
+                    if titles {
+                        Text(r.title ?? r.code ?? "")
+                            .font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    ForEach(days, id: \.self) { d in cellFor(r, on: d) }
                 }
-                .frame(width: 16, height: 16)
-                .accessibilityLabel("\(r.code ?? "Commitment"): \(r.mark.rawValue)")
             }
         }
     }
-}
 
-private struct Lives: View {
-    let left: Int
-    let total: Int
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 1) {
-            ForEach(0..<min(total, 5), id: \.self) { i in
-                Image(systemName: i < left ? "heart.fill" : "heart")
-                    .foregroundStyle(i < left ? color : Palette.text3)
+    @ViewBuilder private func cellFor(_ r: TodaySummary.Row, on day: String) -> some View {
+        let mark = (day == s.today ? r.mark : r.yesterday) ?? .open
+        let exists = day == s.today || r.yesterday != nil
+        if exists && s.canLog(day) {
+            Button(intent: LogCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: day,
+                                         status: TodaySummary.next(after: mark, lockIn: r.lockIn))) {
+                CellView(mark: mark, colors: colors, size: cell, open: true)
             }
-        }
-        .imageScale(.small)
-        .accessibilityLabel("\(left) of \(total) lives left")
-    }
-}
-
-private struct Friends: View {
-    let friends: [TodaySummary.Friend]
-
-    var body: some View {
-        let shown = Array(friends.prefix(8))
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 4), alignment: .leading, spacing: 6) {
-            ForEach(shown) { f in
-                let c = Color.player(f.hue)
-                ZStack {
-                    if f.loggedToday { Circle().fill(c) } else { Circle().strokeBorder(c.opacity(0.6), lineWidth: 1.5) }
-                    Text(String(f.name.prefix(1)).uppercased())
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(f.loggedToday ? Palette.bg : c)
-                }
-                .frame(width: 24, height: 24)
-                .accessibilityLabel("\(f.name): \(f.loggedToday ? "logged today" : "not yet")")
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(r.title ?? r.code ?? "Commitment"), \(day == s.today ? "today" : "yesterday"): \(CellView.say(mark)). Tap to change.")
+        } else if exists {
+            CellView(mark: mark, colors: colors, size: cell, open: false)
+        } else {
+            Color.clear.frame(width: cell, height: cell)
         }
     }
 }
-
-private struct Message: View {
-    let family: WidgetFamily
-    let title: String
-    let detail: String
-
-    var body: some View {
-        switch family {
-        case .accessoryCircular:
-            Image(systemName: "leaf")
-        case .accessoryInline:
-            Text(title)
-        case .accessoryRectangular:
-            VStack(alignment: .leading) { Text(title).font(.headline); Text(detail).foregroundStyle(.secondary) }
-        default:
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Bonflower").font(.caption.weight(.semibold)).foregroundStyle(Palette.text2)
-                Spacer(minLength: 0)
-                Text(title).font(.headline).foregroundStyle(Palette.text)
-                Text(detail).font(.caption).foregroundStyle(Palette.text3)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        }
-    }
-}
-
-#Preview(as: .systemSmall) { TodayWidget() } timeline: { Entry(date: .now, result: .summary(.sample)) }
-#Preview(as: .systemMedium) { TodayWidget() } timeline: { Entry(date: .now, result: .summary(.sample)) }

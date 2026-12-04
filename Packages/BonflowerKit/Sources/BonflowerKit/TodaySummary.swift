@@ -1,17 +1,42 @@
 import Foundation
 
-/// Everything one widget draws: your rows for today, the day count, lives, and which friends have logged today.
-/// Codable so the last good one can be cached and shown when the network isn't there.
+/// Everything the widgets draw: your rows for yesterday and today, the day count, lives, and your friends' latest
+/// activity with their cells for today. Codable so the last good one can be cached for when there's no network.
 public struct TodaySummary: Codable, Equatable, Sendable {
+    /// A cell, as the board draws it (grid.js cellHtml / board.css .cell).
     public enum Mark: String, Codable, Sendable {
-        case done, skip, fail, open
+        /// Filled in your color with a check.
+        case done
+        /// Filled in your color, no glyph.
+        case skip
+        /// Half-tinted with an × (also the day-closing auto-fail).
+        case fail
+        /// Nothing logged.
+        case open
     }
 
     public struct Row: Codable, Equatable, Sendable, Identifiable {
         public var id: String
-        /// The short board code ("RUN"); the title stays out of small widgets and the lock screen.
+        /// The board code ("RUN"), drawn when there's no icon.
         public var code: String?
         public var title: String?
+        /// A commitment icon id (Widget/Icons.xcassets "ic-<id>"), or nil for letters.
+        public var icon: String?
+        /// Level 2: a logged Fail costs a life and needs the app's confirm, so the widget never logs one.
+        public var lockIn: Bool
+        public var mark: Mark
+        public var yesterday: Mark?
+
+        public init(id: String, code: String?, title: String?, icon: String?, lockIn: Bool = false, mark: Mark, yesterday: Mark? = nil) {
+            self.id = id; self.code = code; self.title = title; self.icon = icon; self.lockIn = lockIn; self.mark = mark; self.yesterday = yesterday
+        }
+    }
+
+    public struct FriendCell: Codable, Equatable, Sendable, Identifiable {
+        public var id: String
+        /// Nil on a private row (the board never says what it is).
+        public var icon: String?
+        public var code: String?
         public var mark: Mark
     }
 
@@ -20,6 +45,16 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         public var name: String
         public var hue: Int?
         public var loggedToday: Bool
+        public var lastActive: Date?
+        public var cells: [FriendCell]
+        /// Their drawing (png / jpeg / webp bytes). Not cached: the cache stays small.
+        public var avatar: Data?
+
+        enum CodingKeys: String, CodingKey { case id, name, hue, loggedToday, lastActive, cells }
+
+        public init(id: String, name: String, hue: Int?, loggedToday: Bool, lastActive: Date? = nil, cells: [FriendCell] = [], avatar: Data? = nil) {
+            self.id = id; self.name = name; self.hue = hue; self.loggedToday = loggedToday; self.lastActive = lastActive; self.cells = cells; self.avatar = avatar
+        }
     }
 
     public enum Phase: String, Codable, Sendable {
@@ -40,7 +75,10 @@ public struct TodaySummary: Codable, Equatable, Sendable {
     public var rows: [Row]
     public var friends: [Friend]
     public var fetchedAt: Date
+    /// Days you can still log, from the server (today, and yesterday while its window is open).
+    public var openDays: [String]
 
+    public var yesterday: String { Day.adding(-1, to: today) ?? today }
     public var loggedCount: Int { rows.filter { $0.mark != .open }.count }
     public var livesLeft: Int? {
         guard let t = livesTotal else { return nil }
@@ -57,6 +95,22 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         return max(0, n)
     }
     public var friendsLoggedCount: Int { friends.filter(\.loggedToday).count }
+    /// Whether a cell on `day` can be logged from the widget.
+    public func canLog(_ day: String) -> Bool {
+        phase == .active && !isOut && day >= startDate && openDays.contains(day)
+    }
+    /// Whether yesterday is a challenge day at all (day 1 has none).
+    public var hasYesterday: Bool { phase != .lobby && yesterday >= startDate }
+
+    /// What one tap on a cell writes: empty → done → skip → didn't happen → empty. Level 2 rows skip "didn't happen".
+    public static func next(after mark: Mark, lockIn: Bool) -> String {
+        switch mark {
+        case .open: return "done"
+        case .done: return "skip"
+        case .skip: return lockIn ? "clear" : "fail"
+        case .fail: return "clear"
+        }
+    }
 }
 
 public extension TodaySummary {
@@ -64,7 +118,9 @@ public extension TodaySummary {
     init?(board: BoardResponse, now: Date = Date()) {
         guard let me = board.members.first(where: { $0.isYou == true }) else { return nil }
         let today = board.today
+        let yesterday = Day.adding(-1, to: today) ?? today
         let j = board.journey
+        let settings = j.settings
 
         let phase: Phase
         switch j.status {
@@ -78,19 +134,30 @@ public extension TodaySummary {
             .sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         let myCells = me.cells ?? [:]
         let rows = active.map { c in
-            Row(id: c.id, code: c.code, title: c.text, mark: Self.mark(myCells[c.id]?[today]))
+            Row(id: c.id, code: c.code, title: c.text, icon: c.icon,
+                lockIn: Self.isLockIn(c, settings),
+                mark: Self.mark(myCells[c.id]?[today]),
+                yesterday: Self.isActive(c, on: yesterday) ? Self.mark(myCells[c.id]?[yesterday]) : nil)
         }
 
         let friends = board.members
             .filter { $0.isYou != true && $0.standing?.state != "out" }
-            .map { m in
-                Friend(
+            .map { m -> Friend in
+                let cells = (m.commitments ?? [])
+                    .filter { Self.isActive($0, on: today) }
+                    .sorted { ($0.order ?? 0) < ($1.order ?? 0) }
+                    .map { c in FriendCell(id: c.id, icon: c.icon, code: c.code, mark: Self.mark(m.cells?[c.id]?[today])) }
+                return Friend(
                     id: m.userId,
                     name: m.displayName ?? "",
                     hue: m.hue?.degrees,
-                    loggedToday: (m.cells ?? [:]).values.contains { $0[today] != nil && $0[today] != "autoFail" }
+                    loggedToday: (m.cells ?? [:]).values.contains { $0[today] != nil && $0[today] != "autoFail" },
+                    lastActive: m.lastActive.map { Date(timeIntervalSince1970: $0 / 1000) },
+                    cells: cells,
+                    avatar: Self.imageData(fromDataURL: m.avatar)
                 )
             }
+            .sorted { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }
 
         self.init(
             journeyId: j.id,
@@ -99,13 +166,14 @@ public extension TodaySummary {
             phase: phase,
             startDate: j.startDate,
             endDate: j.endDate,
-            livesTotal: j.settings?.missedLimit,
+            livesTotal: settings?.missedLimit,
             livesLost: me.standing?.livesLost ?? me.standing?.missedDays?.count,
             isOut: me.standing?.state == "out",
             myHue: me.hue?.degrees,
             rows: rows,
             friends: friends,
-            fetchedAt: now
+            fetchedAt: now,
+            openDays: me.standing?.openDays ?? [today]
         )
     }
 
@@ -117,6 +185,12 @@ public extension TodaySummary {
         return true
     }
 
+    /// grid.js levelOf: a commitment's own level where members pick, else the host's.
+    static func isLockIn(_ c: BoardResponse.Commitment, _ s: BoardResponse.Settings?) -> Bool {
+        if s?.memberPicksLevel == true { return c.level == "lockIn" }
+        return s?.baseLevel == "lockIn" || c.level == "lockIn"
+    }
+
     static func mark(_ cell: String?) -> Mark {
         switch cell {
         case nil: return .open
@@ -126,14 +200,46 @@ public extension TodaySummary {
         }
     }
 
+    /// Raster avatars only (an svg+xml drawing can't be shown in a widget; the initial stands in).
+    static func imageData(fromDataURL s: String?) -> Data? {
+        guard let s, s.hasPrefix("data:image/"), !s.hasPrefix("data:image/svg"),
+              let comma = s.firstIndex(of: ","), s[..<comma].hasSuffix(";base64") else { return nil }
+        return Data(base64Encoded: String(s[s.index(after: comma)...]))
+    }
+
+    /// The same summary with one cell changed (the widget's tap shows at once, before the server answers).
+    func setting(_ status: String, commitment id: String, on day: String) -> TodaySummary {
+        var s = self
+        let m: Mark = status == "clear" ? .open : Self.mark(status)
+        s.rows = rows.map { r in
+            guard r.id == id else { return r }
+            var r = r
+            if day == today { r.mark = m } else if day == yesterday { r.yesterday = m }
+            return r
+        }
+        return s
+    }
+
     /// The same summary on the next day, before the network has said anything: nothing logged yet by anyone.
     /// Used for the widget's midnight entry so it never shows yesterday's checkmarks as today's.
     func rolledOver(to day: String) -> TodaySummary {
         var s = self
         guard day > today else { return s }
+        let wasToday = today
         s.today = day
-        s.rows = rows.map { Row(id: $0.id, code: $0.code, title: $0.title, mark: .open) }
-        s.friends = friends.map { Friend(id: $0.id, name: $0.name, hue: $0.hue, loggedToday: false) }
+        s.rows = rows.map { r in
+            var r = r
+            r.yesterday = (Day.adding(1, to: wasToday) == day) ? r.mark : nil
+            r.mark = .open
+            return r
+        }
+        s.friends = friends.map { f in
+            var f = f
+            f.loggedToday = false
+            f.cells = f.cells.map { var c = $0; c.mark = .open; return c }
+            return f
+        }
+        s.openDays = openDays.filter { $0 >= wasToday } + [day]
         if s.phase == .lobby, day >= startDate { s.phase = .active }
         if day > endDate { s.phase = .ended }
         return s
@@ -151,16 +257,19 @@ public extension TodaySummary {
         isOut: false,
         myHue: 30,
         rows: [
-            Row(id: "a", code: "RUN", title: "Run", mark: .done),
-            Row(id: "b", code: "RD", title: "Read", mark: .done),
-            Row(id: "c", code: "NS", title: "No sugar", mark: .open),
+            Row(id: "a", code: "RUN", title: "Run 3 miles", icon: "shoe", mark: .done, yesterday: .done),
+            Row(id: "b", code: "RD", title: "Read 20 pages", icon: "book", mark: .skip, yesterday: .fail),
+            Row(id: "c", code: "NS", title: "No sugar", icon: "candy", mark: .open, yesterday: .done),
         ],
         friends: [
-            Friend(id: "1", name: "Sam", hue: 150, loggedToday: true),
-            Friend(id: "2", name: "Ari", hue: 260, loggedToday: false),
-            Friend(id: "3", name: "Jo", hue: 330, loggedToday: true),
-            Friend(id: "4", name: "Lee", hue: 90, loggedToday: false),
+            Friend(id: "1", name: "Sam", hue: 150, loggedToday: true, lastActive: Date().addingTimeInterval(-600),
+                   cells: [FriendCell(id: "s1", icon: "glass", code: "WA", mark: .done), FriendCell(id: "s2", icon: nil, code: nil, mark: .done)]),
+            Friend(id: "2", name: "Ari", hue: 260, loggedToday: false, lastActive: Date().addingTimeInterval(-7200),
+                   cells: [FriendCell(id: "a1", icon: "dinner", code: "DN", mark: .open)]),
+            Friend(id: "3", name: "Jo", hue: 330, loggedToday: true, lastActive: Date().addingTimeInterval(-86000),
+                   cells: [FriendCell(id: "j1", icon: "phone", code: "PH", mark: .fail), FriendCell(id: "j2", icon: "bed", code: "BD", mark: .skip)]),
         ],
-        fetchedAt: Date(timeIntervalSince1970: 0)
+        fetchedAt: Date(timeIntervalSince1970: 0),
+        openDays: ["2026-12-11", "2026-12-12"]
     )
 }

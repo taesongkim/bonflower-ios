@@ -65,13 +65,20 @@ public struct BoardResponse: Decodable, Sendable {
     public struct Settings: Decodable, Sendable {
         /// How many lives everyone starts with.
         public var missedLimit: Int?
+        /// Levels (fd-modes): members pick per commitment, else the host's baseLevel applies to all.
+        public var memberPicksLevel: Bool?
+        public var baseLevel: String?
     }
 
     public struct Member: Decodable, Sendable {
         public var userId: String
         public var displayName: String?
         public var hue: Hue?
+        /// Their drawing, as a data: URL (png / jpeg / webp / svg+xml), or null.
+        public var avatar: String?
         public var isYou: Bool?
+        /// Milliseconds since 1970: the later of their last visit and their last check-in you can see.
+        public var lastActive: Double?
         public var standing: Standing?
         public var commitments: [Commitment]?
         /// commitmentId → day → "done" | "skip" | "fail" | "autoFail"
@@ -83,6 +90,8 @@ public struct BoardResponse: Decodable, Sendable {
         public var state: String?
         public var livesLost: Int?
         public var missedDays: [String]?
+        /// Your own row only: days you can still fill in (today included while it's open).
+        public var openDays: [String]?
     }
 
     public struct Commitment: Decodable, Sendable {
@@ -96,5 +105,7 @@ public struct BoardResponse: Decodable, Sendable {
         public var removedDay: String?
         public var code: String?
         public var icon: String?
+        /// "lockIn" only when it's Level 2 (a logged Fail costs a life and needs a confirm in the app).
+        public var level: String?
     }
 }

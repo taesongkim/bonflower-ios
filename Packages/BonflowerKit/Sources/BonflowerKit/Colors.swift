@@ -6,10 +6,26 @@ import SwiftUI
 /// OKLCH → sRGB, so player colors match the web app exactly (grid.js hueColor: `oklch(.66 .11 h)`) and the neutrals
 /// match tokens.css's dark theme (warm gray, neutral hue 95).
 public enum OKLCH {
+    public typealias Lab = (l: Double, a: Double, b: Double)
+
+    public static func lab(l: Double, c: Double, h: Double) -> Lab {
+        let hr = h * .pi / 180
+        return (l, c * cos(hr), c * sin(hr))
+    }
+
+    /// CSS color-mix(in oklab, x, y p%): p is y's share.
+    public static func mix(_ x: Lab, _ y: Lab, _ p: Double) -> Lab {
+        (x.l + (y.l - x.l) * p, x.a + (y.a - x.a) * p, x.b + (y.b - x.b) * p)
+    }
+
     /// sRGB components 0…1, clamped.
     public static func rgb(l: Double, c: Double, h: Double) -> (r: Double, g: Double, b: Double) {
-        let hr = h * .pi / 180
-        let a = c * cos(hr), b = c * sin(hr)
+        let v = lab(l: l, c: c, h: h)
+        return rgb(v)
+    }
+
+    public static func rgb(_ v: Lab) -> (r: Double, g: Double, b: Double) {
+        let l = v.l, a = v.a, b = v.b
         let l_ = l + 0.3963377774 * a + 0.2158037573 * b
         let m_ = l - 0.1055613458 * a - 0.0638541728 * b
         let s_ = l - 0.0894841775 * a - 1.2914855480 * b
@@ -27,6 +43,11 @@ public enum OKLCH {
 
 #if canImport(SwiftUI)
 public extension Color {
+    init(lab v: OKLCH.Lab, opacity: Double = 1) {
+        let c = OKLCH.rgb(v)
+        self.init(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: opacity)
+    }
+
     init(oklchL l: Double, c: Double, h: Double, opacity: Double = 1) {
         let v = OKLCH.rgb(l: l, c: c, h: h)
         self.init(.sRGB, red: v.r, green: v.g, blue: v.b, opacity: opacity)
@@ -39,14 +60,35 @@ public extension Color {
     }
 }
 
+/// A board cell's colors for one player (board.css .cell, dark theme).
+public struct CellColors: Sendable {
+    /// --d: the player's color. Done and skip cells are filled with it.
+    public let fill: Color
+    /// --ds: the glyph on a filled cell (the color pushed toward near-black, 52%).
+    public let glyph: Color
+    /// A Fail cell's background: half the color over the card (--x-bg 50%). Its × is drawn in `fill`.
+    public let failFill: Color
+
+    public init(hue: Int?) {
+        let d: OKLCH.Lab = hue.map { OKLCH.lab(l: 0.66, c: 0.11, h: Double($0)) } ?? OKLCH.lab(l: 0.770, c: 0.012, h: Palette.nh)
+        let dark = OKLCH.lab(l: 0.18, c: 0.02, h: Palette.nh)
+        let card = OKLCH.lab(l: 0.235, c: 0.004, h: Palette.nh)
+        fill = Color(lab: d)
+        glyph = Color(lab: OKLCH.mix(d, dark, 0.52))
+        failFill = Color(lab: OKLCH.mix(d, card, 0.50))
+    }
+}
+
 /// The app's dark theme (tokens.css). Dark is the default for everyone, so the widget is always dark.
 public enum Palette {
-    static let nh = 95.0
+    public static let nh = 95.0
     public static let bg = Color(oklchL: 0.190, c: 0.003, h: nh)
     public static let card = Color(oklchL: 0.235, c: 0.004, h: nh)
     public static let soft = Color(oklchL: 0.270, c: 0.004, h: nh)
     public static let text = Color(oklchL: 0.950, c: 0.008, h: nh)    // --ink
     public static let text2 = Color(oklchL: 0.770, c: 0.012, h: nh)   // --ink2
     public static let text3 = Color(oklchL: 0.680, c: 0.010, h: nh)   // --ink3
+    /// --line2: the ring around an open cell.
+    public static let line2 = Color(oklchL: 0.950, c: 0.008, h: nh, opacity: 0.20)
 }
 #endif

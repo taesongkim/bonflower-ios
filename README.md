@@ -9,7 +9,13 @@ today's commitments, your lives, and which friends have logged today.
   already use. `TokenBridge.swift` adds a script to the page that reports the web app's sign-in (localStorage
   `bf.tokens`, `bf.current`, `bf.acct`) whenever the web app changes it. The app saves the sign-in to a shared
   Keychain group. No change to bonflower.com is needed.
-- **Widget/**: a WidgetKit extension. It reads the sign-in from the Keychain, calls `GET /api/home` to pick the
+- **Widget/**: a WidgetKit extension with two widgets. **Today** (small, medium, large, Lock Screen) shows your
+  rows as a slice of the board, yesterday and today. Each cell you can still log is a button (iOS 17 interactive
+  widgets, `LogCellIntent`): a tap moves it from empty to done, skip, didn't happen, and back to empty. Level 2 rows
+  skip "didn't happen", because that costs a life and needs the app's confirm. The writes go to
+  `PUT /api/me/entries`. **Friends** (medium, large) shows who was active lately, with their cells for today. Cells,
+  glyphs, and colors follow board.css. Commitment icons are the web's own SVGs (`Widget/Icons.xcassets`, regenerate
+  with `scripts/sync-icons.sh ../bonflower-2`). The widget It reads the sign-in from the Keychain, calls `GET /api/home` to pick the
   challenge, then calls `GET /api/board`, and draws a `TodaySummary`. It refreshes about every 30 minutes, when you
   leave the app, and at midnight (offline: the new day starts with nothing logged).
 - **Packages/BonflowerKit/**: everything both targets share: models, API client, the summary logic, the
@@ -43,4 +49,4 @@ open Bonflower.xcodeproj
   Email and password work today.
 - Web push doesn't run inside an app's web view. Notifications still come through the Home Screen web app until
   native push is added.
-- The widget is view-only. Checking in from the widget (iOS 17 interactive widgets) is next.
+- The widget doesn't confirm a Level 2 Fail, so it never logs one. Use the app for that.
