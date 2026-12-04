@@ -334,6 +334,7 @@ struct TodayBoard: View {
                             .frame(width: size * 0.5, height: size * 0.5)
                     }
                 }
+                .frame(width: size, height: size)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(choosingThis ? "Close choices" : "\(r.title), \(showingYesterday ? "yesterday" : "today"): not logged. Tap to log.")
