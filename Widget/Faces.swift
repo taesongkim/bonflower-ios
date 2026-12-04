@@ -185,7 +185,7 @@ struct Sparkle: View {
     /// How far past a cell's edge the burst reaches (offset + travel + half the biggest dot, rounded up).
     static let reach: CGFloat = 18
     /// A dot's resting scale: effectively gone.
-    static let rest: CGFloat = 0.001
+    static let rest: CGFloat = 0.01
 
     /// grid.js hash(): FNV-1a over the characters.
     static func hash(_ s: String) -> UInt32 {
