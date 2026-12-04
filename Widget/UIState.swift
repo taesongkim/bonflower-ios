@@ -35,8 +35,8 @@ struct Celebration: Codable, Equatable {
     /// Rows on that day, for how long the cascade runs.
     var rows: Int
 
-    /// dayfx.js: the outline travels in (100ms), holds (340ms), and the last row lights 75ms a step after the first.
-    var fadeAt: Date { at.addingTimeInterval(Motion.glowIn + 0.34 + Double(max(0, rows - 1)) * Motion.glowStep) }
+    /// When the whole glow has played out (hold, fade, and the cascade to the last row), so dropping it then cuts nothing.
+    var fadeAt: Date { at.addingTimeInterval(0.34 + Motion.glowFade + Double(max(0, rows - 1)) * Motion.glowStep + 0.3) }
 }
 
 enum UIStore {

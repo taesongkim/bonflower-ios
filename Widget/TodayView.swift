@@ -457,8 +457,11 @@ struct TodayBoard: View {
                 .strokeBorder(Color.white, lineWidth: 1)
                 .shadow(color: Color.white.opacity(0.9), radius: 1.5)
                 .shadow(color: Color.white.opacity(0.5), radius: 3)
-                .transition(.asymmetric(insertion: AnyTransition.opacity.animation(.easeOut(duration: Motion.glowIn).delay(delay)),
-                                        removal: AnyTransition.opacity.animation(.easeOut(duration: Motion.glowFade).delay(delay))))
+                // Rests invisible: the outline lights as it's inserted and fades out within the same redraw, so it
+                // never waits on a later widget update to go away (iOS can hold those back for minutes).
+                .transition(.asymmetric(insertion: .modifier(active: Fade(opacity: 1), identity: Fade(opacity: 0))
+                                            .animation(Motion.glowHoldFade.delay(delay)),
+                                        removal: .identity))
                 .allowsHitTesting(false)
         }
     }

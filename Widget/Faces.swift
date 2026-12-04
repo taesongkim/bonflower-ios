@@ -81,6 +81,14 @@ enum Motion {
     static let glowStep = 0.075
     static let glowIn = 0.1
     static let glowFade = 0.87
+    /// The glow in one curve: bright for about the hold (340ms), then fading out (the slow start of an ease-in).
+    static let glowHoldFade = Animation.timingCurve(0.8, 0, 0.9, 0.4, duration: 0.34 + glowFade)
+}
+
+/// Opacity as a transition state (the glow and the sparkle rest at 0 and play only as they're inserted).
+struct Fade: ViewModifier {
+    let opacity: Double
+    func body(content: Content) -> some View { content.opacity(opacity) }
 }
 
 extension View {
@@ -169,10 +177,11 @@ struct Sparkle: View {
     var frozen: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let count = 11, travel: CGFloat = 5, offset: CGFloat = 7, dot: CGFloat = 3
+    // The board's tuning, scaled up a little: on a widget the board's 3px dots over 450ms barely register.
+    static let count = 11, travel: CGFloat = 8, offset: CGFloat = 6, dot: CGFloat = 4.5
     static let sizeVar = 0.35, brightVar = 0.5, jitter = 16.0, baseSeed: UInt32 = 23
     /// How far past a cell's edge the burst reaches (offset + travel + half the biggest dot, rounded up).
-    static let reach: CGFloat = 16
+    static let reach: CGFloat = 18
 
     /// grid.js hash(): FNV-1a over the characters.
     static func hash(_ s: String) -> UInt32 {
@@ -219,7 +228,7 @@ struct Sparkle: View {
                         .transition(.asymmetric(
                             insertion: .modifier(active: SparkleFlight(offset: p.start, scale: 0.6, opacity: 1),
                                                  identity: SparkleFlight(offset: p.end, scale: 0.45, opacity: 0))
-                                .animation(Motion.easeOut(0.45)),
+                                .animation(Motion.easeOut(0.6)),
                             removal: .identity))
                 }
             }
