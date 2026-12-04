@@ -101,7 +101,7 @@ struct FriendsBoard: View {
             Text(f.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.text).lineLimit(1)
                 .padding(.top, 6)
             HStack(spacing: 2) {
-                ForEach(f.cells) { c in CellView(mark: c.mark, colors: colors, size: cell, open: true, glyphWeight: 3) }
+                ForEach(f.cells) { c in LiveCell(mark: c.mark, colors: colors, size: cell, glyphWeight: 3, key: c.id + s.today) }
             }
             .frame(height: 12)
             .padding(.top, 4)
@@ -131,7 +131,7 @@ struct FriendsBoard: View {
                 ForEach(Array(top.enumerated()), id: \.element.id) { i, f in
                     VStack(spacing: 0) {
                         if i > 0 { Rectangle().fill(Palette.text.opacity(0.08)).frame(height: 1) }
-                        ListRow(f: f).frame(height: i > 0 ? 49 : 50)
+                        ListRow(f: f, today: s.today).frame(height: i > 0 ? 49 : 50)
                     }
                 }
             }
@@ -156,6 +156,7 @@ struct FriendsBoard: View {
 /// at full strength here (Justin, Dec 4).
 struct ListRow: View {
     let f: TodaySummary.Friend
+    var today: String = ""
 
     var body: some View {
         let colors = CellColors(hue: f.hue)
@@ -172,7 +173,7 @@ struct ListRow: View {
                     VStack(spacing: 4) {
                         CommitmentTag(icon: c.icon, code: c.code, color: colors.fill, size: 11)
                             .opacity(c.icon == nil && c.code == nil ? 0 : 1)
-                        CellView(mark: c.mark, colors: colors, size: size)
+                        LiveCell(mark: c.mark, colors: colors, size: size, key: c.id + today)
                     }
                 }
             }

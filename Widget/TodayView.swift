@@ -293,7 +293,7 @@ struct TodayBoard: View {
             .padding(.top, 10)
             if few {
                 VStack(spacing: 4) {
-                    ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f) }
+                    ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f, today: s.today) }
                 }
                 .padding(.top, 8)
             } else {
@@ -780,6 +780,7 @@ struct SmallChoices: View {
 /// A friend on the Today widget's Large: face, name, how long ago, and their cells for today.
 struct FriendLine: View {
     let f: TodaySummary.Friend
+    var today: String = ""
 
     var body: some View {
         let colors = CellColors(hue: f.hue)
@@ -789,7 +790,7 @@ struct FriendLine: View {
             Text(shortAgo(f.lastActive)).font(.system(size: 12)).foregroundStyle(Palette.text3).lineLimit(1)
             Spacer(minLength: 4)
             HStack(spacing: 4) {
-                ForEach(f.cells.prefix(8)) { c in CellView(mark: c.mark, colors: colors, size: f.cells.count > 5 ? 12 : 16) }
+                ForEach(f.cells.prefix(8)) { c in LiveCell(mark: c.mark, colors: colors, size: f.cells.count > 5 ? 12 : 16, key: c.id + today) }
             }
         }
         .frame(height: 26)

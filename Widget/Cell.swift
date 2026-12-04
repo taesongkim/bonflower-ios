@@ -131,3 +131,29 @@ struct DayHeader: View {
         return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][cal.component(.weekday, from: d) - 1]
     }
 }
+
+/// A cell that changes the way the board's do (board.css .cell.pop, sparkle.js) when its status changes between two
+/// widget entries: Done pops (.86 → 1.13 → 1, 410ms) and sparkles, Skip pops, Didn't happen settles (.94 → 1, 180ms,
+/// no overshoot). A cell that loads already logged stays still, as on the board. Used for friends' cells too: on the
+/// board a friend's check-in pops and sparkles live.
+struct LiveCell: View {
+    let mark: TodaySummary.Mark
+    let colors: CellColors
+    var size: CGFloat = 22
+    var open: Bool = true
+    var glyphWeight: CGFloat = 2.4
+    /// The cell's commitment and day, for its own sparkle pattern.
+    let key: String
+
+    var body: some View {
+        ZStack {
+            CellView(mark: mark, colors: colors, size: size, open: open, glyphWeight: glyphWeight)
+                .id(mark)
+                .transition(mark == .open ? .identity : .asymmetric(
+                    insertion: AnyTransition.scale(scale: mark == .fail ? 0.94 : 0.86).animation(mark == .fail ? Motion.popFail : Motion.pop),
+                    removal: .identity))
+        }
+        .frame(width: size, height: size)
+        .overlay { Sparkle(on: mark == .done, seed: Sparkle.hash(key), color: colors.fill, size: size) }
+    }
+}
