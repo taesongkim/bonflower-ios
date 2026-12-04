@@ -9,6 +9,9 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write   # to publish the widget snapshots to the `snapshots` branch
+
 jobs:
   build:
     runs-on: macos-26
@@ -54,6 +57,17 @@ jobs:
           name: widget-snapshots
           path: snapshots/*.png
           if-no-files-found: ignore
+      - name: Publish snapshots to the snapshots branch
+        if: github.ref == 'refs/heads/main' && hashFiles('snapshots/*.png') != ''
+        run: |
+          cd snapshots
+          rm -f manifest.json
+          git init -q -b snapshots
+          git config user.name "bonflower-ci"; git config user.email "bonflower-ci@users.noreply.github.com"
+          printf '# Widget snapshots\n\nRendered from %s by the build workflow.\n\n' "${GITHUB_SHA::7}" > README.md
+          for f in *.png; do printf '### %s\n![%s](%s)\n\n' "${f%.png}" "$f" "$f" >> README.md; done
+          git add -A && git commit -qm "Snapshots for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" snapshots
       - name: Upload log on failure
         if: failure()
         uses: actions/upload-artifact@v4
