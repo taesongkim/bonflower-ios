@@ -38,28 +38,31 @@ struct TodayBoard: View {
     // MARK: Home Screen
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text(s.challengeName).font(.caption.weight(.semibold)).foregroundStyle(Palette.text2).lineLimit(1)
+                Text(s.challengeName).font(.caption2.weight(.semibold)).foregroundStyle(Palette.text2).lineLimit(1)
                 Spacer(minLength: 0)
                 if stale { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(Palette.text3) }
+                lives.font(.system(size: 8))
             }
+            Spacer(minLength: 0)
             if let note = phaseNote {
-                Spacer(minLength: 0)
                 Text(note).font(.headline).foregroundStyle(Palette.text)
-                Spacer(minLength: 0)
+            } else if let pick = chosenRow {
+                ChoicePanel(s: s, row: pick.0, day: pick.1.day, colors: colors)
             } else {
-                Spacer(minLength: 0)
-                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 24, titles: false, selection: selection)
-                Spacer(minLength: 0)
+                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 24, titles: false, selection: nil)
             }
-            HStack(spacing: 6) {
-                if let d = s.dayNumber { Text("Day \(d)") }
-                Spacer(minLength: 0)
-                lives
-            }
-            .font(.caption2).foregroundStyle(Palette.text3)
+            Spacer(minLength: 0)
         }
+    }
+
+    /// The row whose choices are open (small widgets show them as a panel instead of the grid).
+    private var chosenRow: (TodaySummary.Row, CellSelection)? {
+        guard let sel = selection, sel.journeyId == s.journeyId, s.canLog(sel.day),
+              let r = s.rows.first(where: { $0.id == sel.commitmentId }),
+              ((sel.day == s.today ? r.mark : r.yesterday) ?? .open) == .open else { return nil }
+        return (r, sel)
     }
 
     private var medium: some View {
@@ -180,22 +183,20 @@ struct MyGrid: View {
             ForEach(rows) { r in
                 GridRow {
                     CommitmentTag(icon: r.icon, code: r.code, color: colors.fill, size: cell * 0.62)
-                    if let sel = chosen(r) {
-                        if titles {
-                            Text("\(r.title ?? r.code ?? "") · \(sel.day == s.today ? "today" : "yesterday")")
-                                .font(.caption).foregroundStyle(Palette.text).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        Choices(s: s, row: r, day: sel.day, colors: colors, cell: titles ? cell : cell * 0.9)
-                            .gridCellColumns(days.count)
-                    } else {
-                        if titles {
+                    if titles {
+                        if let sel = chosen(r) {
+                            HStack(spacing: 6) {
+                                Spacer(minLength: 0)
+                                Choices(s: s, row: r, day: sel.day, colors: colors, cell: cell * 0.85)
+                            }
+                            .frame(maxWidth: .infinity)
+                        } else {
                             Text(r.title ?? r.code ?? "")
                                 .font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        ForEach(days, id: \.self) { d in cellFor(r, on: d) }
                     }
+                    ForEach(days, id: \.self) { d in cellFor(r, on: d, picking: chosen(r)?.day == d) }
                 }
             }
         }
@@ -207,12 +208,14 @@ struct MyGrid: View {
         return mark == .open ? sel : nil   // logged since: nothing to choose
     }
 
-    @ViewBuilder private func cellFor(_ r: TodaySummary.Row, on day: String) -> some View {
+    @ViewBuilder private func cellFor(_ r: TodaySummary.Row, on day: String, picking: Bool) -> some View {
         let mark = (day == s.today ? r.mark : r.yesterday) ?? .open
         let exists = day == s.today || r.yesterday != nil
         if exists && mark == .open && s.canLog(day) {
             Button(intent: SelectCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: day)) {
                 CellView(mark: .open, colors: colors, size: cell, open: true)
+                    .overlay(RoundedRectangle(cornerRadius: cell * 0.14, style: .continuous)
+                        .strokeBorder(picking ? colors.fill : .clear, lineWidth: 2))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(r.title ?? r.code ?? "Commitment"), \(day == s.today ? "today" : "yesterday"): not logged. Tap to log.")
@@ -220,6 +223,25 @@ struct MyGrid: View {
             CellView(mark: mark, colors: colors, size: cell, open: mark == .open && s.canLog(day))
         } else {
             Color.clear.frame(width: cell, height: cell)
+        }
+    }
+}
+
+/// A small widget's choices: which commitment and day, then the three cells and ×.
+struct ChoicePanel: View {
+    let s: TodaySummary
+    let row: TodaySummary.Row
+    let day: String
+    let colors: CellColors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                CommitmentTag(icon: row.icon, code: row.code, color: colors.fill, size: 16)
+                Text(row.title ?? row.code ?? "").font(.caption.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+            }
+            Text(day == s.today ? "Today" : "Yesterday").font(.caption2).foregroundStyle(Palette.text3)
+            Choices(s: s, row: row, day: day, colors: colors, cell: 26)
         }
     }
 }

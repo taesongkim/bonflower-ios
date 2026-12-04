@@ -49,6 +49,15 @@ struct FriendRow: View {
     let f: TodaySummary.Friend
     let today: String
 
+    /// "Active now", "12m ago", "3h ago", "2d ago".
+    static func ago(_ at: Date, now: Date) -> String {
+        let m = Int(now.timeIntervalSince(at) / 60)
+        if m < 2 { return "Active now" }
+        if m < 60 { return "\(m)m ago" }
+        if m < 60 * 24 { return "\(m / 60)h ago" }
+        return "\(m / (60 * 24))d ago"
+    }
+
     var body: some View {
         let colors = CellColors(hue: f.hue)
         HStack(spacing: 8) {
@@ -57,7 +66,7 @@ struct FriendRow: View {
                 Text(f.name).font(.caption.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
                 Group {
                     if let at = f.lastActive {
-                        Text("\(Text(at, style: .relative)) ago")
+                        Text(Self.ago(at, now: Date()))
                     } else {
                         Text("No activity yet")
                     }
