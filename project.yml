@@ -45,6 +45,7 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true   # portrait only, no iPad multitasking
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.healthcare-fitness
@@ -52,6 +53,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bonflower.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"   # target level: XcodeGen's iOS preset would otherwise set "1,2" (iPad too)
       configs:
         Release:   # CI signs Release with the profiles scripts/signing.py makes; Debug stays automatic
           CODE_SIGN_STYLE: Manual
@@ -84,6 +86,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bonflower.ios.widget
         SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
