@@ -20,10 +20,7 @@ final class WidgetSnapshotTests: XCTestCase {
         let r = ImageRenderer(content: view)
         r.scale = 3
         let img = try XCTUnwrap(r.uiImage, "render \(name)")
-        let data = try XCTUnwrap(img.pngData())
-        let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] ?? NSTemporaryDirectory()
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+        // Kept as test attachments; CI exports them from the result bundle (the simulator can't write to the repo).
         let att = XCTAttachment(image: img)
         att.name = name
         att.lifetime = .keepAlways
