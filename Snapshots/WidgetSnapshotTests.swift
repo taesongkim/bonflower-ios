@@ -1,21 +1,22 @@
 import XCTest
 import SwiftUI
+import WidgetKit
 import BonflowerKit
 
-/// Renders the widgets with sample data to PNGs (iPhone 14 Pro widget sizes, 3×), so a change to the design can be
-/// looked at without a phone. CI uploads them as the "widget-snapshots" artifact. Not a pass/fail comparison.
+/// Renders the widgets with made-up data to PNGs (iPhone 14 Pro widget sizes, 3×), so a change to the design can be
+/// looked at without a phone. CI publishes them to a snapshots branch. Not a pass/fail comparison.
 @MainActor
 final class WidgetSnapshotTests: XCTestCase {
-    let small = CGSize(width: 170, height: 170)
-    let medium = CGSize(width: 364, height: 170)
-    let large = CGSize(width: 364, height: 382)
+    let small = CGSize(width: 158, height: 158)
+    let medium = CGSize(width: 338, height: 158)
+    let large = CGSize(width: 338, height: 354)
+    let rect = CGSize(width: 158, height: 72)
 
-    func render<V: View>(_ v: V, _ size: CGSize, _ name: String) throws {
+    func render<V: View>(_ v: V, _ size: CGSize, _ name: String, lock: Bool = false) throws {
         let view = v
-            .padding(16)
             .frame(width: size.width, height: size.height)
-            .background(Palette.bg)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(lock ? Color(oklchL: 0.27, c: 0.035, h: 250) : Palette.bg)
+            .clipShape(RoundedRectangle(cornerRadius: lock ? 14 : 22, style: .continuous))
             .environment(\.colorScheme, .dark)
         let r = ImageRenderer(content: view)
         r.scale = 3
@@ -27,19 +28,79 @@ final class WidgetSnapshotTests: XCTestCase {
         add(att)
     }
 
-    func testWidgets() throws {
-        let s = TodaySummary.sample
-        let pick = CellSelection(journeyId: s.journeyId, commitmentId: "c", day: s.today)
-        try render(TodayBoard(s: s, family: .systemSmall, stale: false, selection: nil), small, "today-small")
-        try render(TodayBoard(s: s, family: .systemSmall, stale: false, selection: pick), small, "today-small-choosing")
-        try render(TodayBoard(s: s, family: .systemMedium, stale: false, selection: nil), medium, "today-medium")
-        try render(TodayBoard(s: s, family: .systemMedium, stale: false, selection: pick), medium, "today-medium-choosing")
-        try render(TodayBoard(s: s, family: .systemLarge, stale: false, selection: nil), large, "today-large")
-        try render(FriendsList(s: s, family: .systemMedium, stale: false), medium, "friends-medium")
-        try render(FriendsList(s: s, family: .systemLarge, stale: false), large, "friends-large")
-        var lobby = s
+    /// The six sample drawings from onboarding, as PNGs, handed out round the group so faces show drawings.
+    func withDrawings(_ s: TodaySummary) -> TodaySummary {
+        let bundle = Bundle(for: WidgetSnapshotTests.self)
+        let pngs = ["long", "cap", "curls", "bangs", "spiky", "bun"].compactMap { h -> Data? in
+            let url = bundle.url(forResource: "av-\(h)", withExtension: "png") ?? bundle.url(forResource: "av-\(h)", withExtension: "png", subdirectory: "Avatars")
+            return url.flatMap { try? Data(contentsOf: $0) }
+        }
+        var s = s
+        guard !pngs.isEmpty else { return s }
+        // Every 7th person has no drawing (the plain face), like the canvas.
+        s.friends = s.friends.enumerated().map { (i, f) -> TodaySummary.Friend in var f = f; f.avatar = (i + 1) % 7 == 6 ? nil : pngs[i % pngs.count]; return f }
+        s.me?.avatar = pngs[0]
+        return s
+    }
+
+    func ui(_ change: (inout WidgetUI) -> Void) -> WidgetUI {
+        var u = WidgetUI(touched: Date())
+        change(&u)
+        return u
+    }
+
+    func today(_ s: TodaySummary, _ family: WidgetFamily, _ u: WidgetUI = WidgetUI()) -> TodayBoard {
+        TodayBoard(s: withDrawings(s), family: family, stale: false, ui: u)
+    }
+
+    func testToday() throws {
+        let three = Samples.me(3, today: [.done, .skip, .open])
+        let pick = ui { $0.selection = CellSelection(journeyId: three.journeyId, commitmentId: "r2", day: three.today) }
+        let pickPlain = ui { $0.selection = CellSelection(journeyId: three.journeyId, commitmentId: "r1", day: three.today) }
+        try render(today(three, .systemMedium), medium, "today-medium-3")
+        try render(today(three, .systemMedium, pick), medium, "today-medium-3-choosing-level2")
+        var three2 = three
+        three2.rows[1].mark = .open
+        try render(today(three2, .systemMedium, pickPlain), medium, "today-medium-3-choosing")
+        try render(today(three, .systemMedium, ui { $0.todayShowsYesterday = true }), medium, "today-medium-3-yesterday")
+        try render(today(Samples.me(3, today: [.done, .fail, .done]), .systemMedium), medium, "today-medium-3-all-logged")
+
+        let five = Samples.me(5, today: [.done, .skip, .open, .open, .open])
+        try render(today(five, .systemMedium), medium, "today-medium-5")
+        try render(today(Samples.me(5, today: [.done, .skip, .done, .fail, .done]), .systemMedium), medium, "today-medium-5-all-logged")
+
+        let eight = Samples.me(8, today: [.done, .skip, .done, .open, .open, .open, .open, .fail])
+        try render(today(eight, .systemMedium), medium, "today-medium-8-page1")
+        try render(today(eight, .systemMedium, ui { $0.pages["medium"] = 1 }), medium, "today-medium-8-page2")
+
+        try render(today(three, .systemLarge), large, "today-large-3")
+        try render(today(five, .systemLarge), large, "today-large-5")
+        try render(today(five, .systemLarge, ui { $0.selection = CellSelection(journeyId: five.journeyId, commitmentId: "r3", day: five.today) }), large, "today-large-5-choosing")
+        try render(today(eight, .systemLarge), large, "today-large-8-page1")
+        try render(today(eight, .systemLarge, ui { $0.pages["large"] = 1 }), large, "today-large-8-page2")
+
+        try render(today(three, .systemSmall), small, "today-small-3")
+        try render(today(three, .systemSmall, pick), small, "today-small-3-choosing")
+        try render(today(three, .systemSmall, ui { $0.todayShowsYesterday = true }), small, "today-small-3-yesterday")
+        try render(today(five, .systemSmall), small, "today-small-5")
+        try render(today(eight, .systemSmall), small, "today-small-8")
+        var lobby = three
         lobby.phase = .lobby
         lobby.today = "2026-11-28"
-        try render(TodayBoard(s: lobby, family: .systemSmall, stale: false, selection: nil), small, "today-small-lobby")
+        try render(today(lobby, .systemSmall), small, "today-small-lobby")
+        try render(today(five, .accessoryRectangular).foregroundStyle(.white).padding(8), rect, "lock-rectangular-5", lock: true)
+    }
+
+    func testFriends() throws {
+        let s = withDrawings(Samples.me(3, today: [.done, .skip, .done]))
+        try render(FriendsBoard(s: s, family: .systemMedium, style: .rings, stale: false, ui: WidgetUI()), medium, "friends-medium")
+        try render(FriendsBoard(s: s, family: .systemLarge, style: .rings, stale: false, ui: WidgetUI()), large, "friends-large-rings")
+        try render(FriendsBoard(s: s, family: .systemLarge, style: .bars, stale: false, ui: WidgetUI()), large, "friends-large-bars")
+        try render(FriendsBoard(s: s, family: .systemLarge, style: .list, stale: false, ui: WidgetUI()), large, "friends-large-list")
+        try render(FriendsBoard(s: s, family: .systemLarge, style: .rings, stale: false, ui: ui { $0.friendsShowYesterday = true }), large, "friends-large-rings-yesterday")
+        var few = s
+        few.friends = Array(s.friends.prefix(3))
+        try render(FriendsBoard(s: few, family: .systemMedium, style: .rings, stale: false, ui: WidgetUI()), medium, "friends-medium-3")
+        try render(FriendsBoard(s: few, family: .systemLarge, style: .rings, stale: false, ui: WidgetUI()), large, "friends-large-rings-4")
     }
 }

@@ -10,6 +10,10 @@ struct CellView: View {
     var size: CGFloat = 22
     /// Open for logging (the ring), as opposed to a closed blank day.
     var open: Bool = true
+    /// The check and × (off for the tiny cells in a strip).
+    var glyphs: Bool = true
+    /// Stroke weight of the glyph on its 16-unit grid (grid.js uses 2.4; tiny chip cells read better at 3).
+    var glyphWeight: CGFloat = 2.4
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
@@ -17,18 +21,22 @@ struct CellView: View {
             switch mark {
             case .done:
                 shape.fill(colors.fill)
-                Glyph.check.stroke(colors.glyph, style: StrokeStyle(lineWidth: size * 0.5 * 2.4 / 16, lineCap: .round, lineJoin: .round))
-                    .frame(width: size * 0.5, height: size * 0.5)
+                if glyphs {
+                    Glyph.check.stroke(colors.glyph, style: StrokeStyle(lineWidth: size * 0.5 * glyphWeight / 16, lineCap: .round, lineJoin: .round))
+                        .frame(width: size * 0.5, height: size * 0.5)
+                }
             case .skip:
                 shape.fill(colors.fill)
             case .fail:
                 shape.fill(colors.failFill)
-                Glyph.cross.stroke(colors.fill, style: StrokeStyle(lineWidth: size * 0.5 * 2.4 / 16, lineCap: .round))
-                    .frame(width: size * 0.5, height: size * 0.5)
+                if glyphs {
+                    Glyph.cross.stroke(colors.fill, style: StrokeStyle(lineWidth: size * 0.5 * glyphWeight / 16, lineCap: .round))
+                        .frame(width: size * 0.5, height: size * 0.5)
+                }
             case .open:
                 if open {
                     shape.fill(Palette.card)
-                    shape.strokeBorder(Palette.line2, lineWidth: max(1, size * 1.5 / 22))
+                    shape.strokeBorder(Palette.line2, lineWidth: min(1.5, max(1, size * 1.5 / 22)))
                 } else {
                     shape.fill(Palette.soft.opacity(0.55))
                 }
@@ -95,31 +103,6 @@ struct CommitmentTag: View {
 private final class BundleToken {}
 let widgetBundle = Bundle(for: BundleToken.self)
 
-/// A player's face: their drawing when it's an image, else their initial on their color.
-struct Face: View {
-    let name: String
-    let hue: Int?
-    let avatar: Data?
-    var size: CGFloat = 24
-
-    var body: some View {
-        let c = Color.player(hue)
-        ZStack {
-            if let data = avatar, let img = UIImage(data: data) {
-                Circle().fill(c.opacity(0.18))
-                Image(uiImage: img).resizable().scaledToFit().clipShape(Circle())
-            } else {
-                Circle().fill(c.opacity(0.22))
-                Text(String(name.prefix(1)).uppercased())
-                    .font(.system(size: size * 0.45, weight: .bold, design: .rounded))
-                    .foregroundStyle(c)
-            }
-        }
-        .overlay(Circle().strokeBorder(c, lineWidth: 1.25))
-        .frame(width: size, height: size)
-    }
-}
-
 /// The board's date header for one day: two-letter weekday over the day number, today in full ink.
 struct DayHeader: View {
     let day: String
@@ -138,5 +121,13 @@ struct DayHeader: View {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         return ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][cal.component(.weekday, from: d) - 1]
+    }
+
+    /// "Fri", "Sat".
+    static func weekdayLong(_ day: String) -> String {
+        guard let d = Day.date(day) else { return "" }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][cal.component(.weekday, from: d) - 1]
     }
 }

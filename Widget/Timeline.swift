@@ -5,42 +5,77 @@ import BonflowerKit
 struct Entry: TimelineEntry {
     let date: Date
     let result: LoadResult
-    /// The empty cell whose choices are showing, if any.
-    var selection: CellSelection? = nil
+    var ui = WidgetUI()
+    var style: FriendsStyle = .rings
 }
 
-struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry(date: Date(), result: .summary(.sample)) }
-
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        if context.isPreview { return completion(placeholder(in: context)) }
-        if let cached = SummaryCache.load() { return completion(Entry(date: Date(), result: .summary(cached), selection: SelectionStore.load())) }
-        Task { completion(Entry(date: Date(), result: await WidgetLoader.load(credentials: CredentialStore.load()))) }
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        Task {
-            let now = Date()
-            let result = await WidgetLoader.load(credentials: CredentialStore.load(), now: now)
-            let selection = SelectionStore.load(now: now)
-            var entries = [Entry(date: now, result: result, selection: selection)]
-            // Open choices close by themselves after a while.
-            if let sel = selection { entries.append(Entry(date: sel.expires, result: result)) }
-            // At the phone's midnight, show the new day with nothing logged, without waiting for the network.
-            let cal = Calendar.current
-            if let midnight = cal.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime),
-               case .summary(let s) = result {
-                entries.append(Entry(date: midnight, result: .summary(s.rolledOver(to: Day.local(midnight, calendar: cal)))))
-            }
-            // Ask again in 20 minutes (iOS spaces refreshes out on its own budget); sooner after an error.
-            let next: TimeInterval
+/// Both widgets' timelines. After a tap on the widget (UIStore.isQuick) the saved copy is drawn straight away, with
+/// no network; otherwise the board is fetched.
+enum Timelines {
+    static func make(now: Date = Date(), style: FriendsStyle = .rings) async -> Timeline<Entry> {
+        let ui = UIStore.load(now: now)
+        let cal = Calendar.current
+        let result: LoadResult
+        let quick: Bool
+        if UIStore.isQuick(now: now), let cached = SummaryCache.load() {
+            result = .summary(cached.rolledOver(to: Day.local(now, calendar: cal)))
+            quick = true
+        } else {
+            result = await WidgetLoader.load(credentials: CredentialStore.load(), now: now)
+            quick = false
+        }
+        var entries = [Entry(date: now, result: result, ui: ui, style: style)]
+        // Open choices, a Yesterday tab or a later page go back to the resting look by themselves.
+        if ui.isActive(now) { entries.append(Entry(date: ui.expires, result: result, style: style)) }
+        // At the phone's midnight, show the new day with nothing logged, without waiting for the network.
+        if let midnight = cal.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime),
+           case .summary(let s) = result {
+            entries.append(Entry(date: midnight, result: .summary(s.rolledOver(to: Day.local(midnight, calendar: cal))), style: style))
+        }
+        entries.sort { $0.date < $1.date }
+        // After a tap, fetch the real board a couple of minutes later. Otherwise every 20 minutes (iOS spaces
+        // refreshes out on its own budget), sooner after an error.
+        let next: TimeInterval
+        if quick {
+            next = 2 * 60
+        } else {
             switch result {
             case .summary: next = 20 * 60
             case .offline: next = 10 * 60
             case .signedOut, .noChallenge: next = 60 * 60
             }
-            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(next))))
         }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(next)))
+    }
+
+    static func snapshot(isPreview: Bool, style: FriendsStyle = .rings) async -> Entry {
+        if isPreview { return Entry(date: Date(), result: .summary(Samples.group), style: style) }
+        if let cached = SummaryCache.load() { return Entry(date: Date(), result: .summary(cached), ui: UIStore.load(), style: style) }
+        return Entry(date: Date(), result: await WidgetLoader.load(credentials: CredentialStore.load()), style: style)
+    }
+}
+
+struct TodayProvider: TimelineProvider {
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), result: .summary(.sample)) }
+
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+        Task { completion(await Timelines.snapshot(isPreview: context.isPreview)) }
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        Task { completion(await Timelines.make()) }
+    }
+}
+
+struct FriendsProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), result: .summary(Samples.group)) }
+
+    func snapshot(for configuration: FriendsConfig, in context: Context) async -> Entry {
+        await Timelines.snapshot(isPreview: context.isPreview, style: configuration.style)
+    }
+
+    func timeline(for configuration: FriendsConfig, in context: Context) async -> Timeline<Entry> {
+        await Timelines.make(style: configuration.style)
     }
 }
 
@@ -66,6 +101,7 @@ struct Message: View {
                 Text(detail).font(.caption).foregroundStyle(Palette.text3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(16)
         }
     }
 }

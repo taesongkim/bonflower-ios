@@ -98,14 +98,18 @@ public enum WidgetLoader {
     }
 
     /// A choice picked in the widget (one write: the widget never changes a logged cell). The cached summary changes
-    /// first so the widget redraws at once; if the server says no, the cache goes back. WidgetKit reloads the
-    /// timeline after the intent, which fetches the real board.
+    /// first and `changed` runs, so the widget can redraw from it at once; if the server says no, the cache goes back.
+    /// The board itself is fetched again later, quietly.
     @discardableResult
     public static func log(journeyId: String, commitmentId: String, day: String, status: String,
-                           credentials: Credentials?, api: BonflowerAPI = BonflowerAPI()) async -> Bool {
+                           credentials: Credentials?, api: BonflowerAPI = BonflowerAPI(),
+                           changed: (() -> Void)? = nil) async -> Bool {
         guard let token = credentials?.tokens[journeyId] else { return false }
         let before = SummaryCache.load()
-        if let b = before, b.journeyId == journeyId { SummaryCache.save(b.setting(status, commitment: commitmentId, on: day)) }
+        if let b = before, b.journeyId == journeyId {
+            SummaryCache.save(b.setting(status, commitment: commitmentId, on: day))
+            changed?()
+        }
         do {
             try await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: status)
             return true

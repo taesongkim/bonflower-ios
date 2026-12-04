@@ -58,7 +58,7 @@ jobs:
           path: snapshots/*.png
           if-no-files-found: ignore
       - name: Publish snapshots to the snapshots branch
-        if: github.ref == 'refs/heads/main' && hashFiles('snapshots/*.png') != ''
+        if: hashFiles('snapshots/*.png') != ''
         run: |
           cd snapshots
           rm -f manifest.json
@@ -67,7 +67,9 @@ jobs:
           printf '# Widget snapshots\n\nRendered from %s by the build workflow.\n\n' "${GITHUB_SHA::7}" > README.md
           for f in *.png; do printf '### %s\n![%s](%s)\n\n' "${f%.png}" "$f" "$f" >> README.md; done
           git add -A && git commit -qm "Snapshots for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" snapshots
+          # main publishes to `snapshots`; any other branch to `snapshots-<branch>` (slashes become dashes).
+          REF="${GITHUB_REF_NAME}"; TARGET=snapshots; [ "$REF" != main ] && TARGET="snapshots-${REF//\//-}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/$TARGET"
       - name: Upload log on failure
         if: failure()
         uses: actions/upload-artifact@v4

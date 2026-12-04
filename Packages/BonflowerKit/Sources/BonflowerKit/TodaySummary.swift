@@ -38,6 +38,12 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         public var icon: String?
         public var code: String?
         public var mark: Mark
+        /// Yesterday's mark, nil when the row didn't exist yet (the whole-group widget's Yesterday tab).
+        public var yesterday: Mark?
+
+        public init(id: String, icon: String?, code: String?, mark: Mark, yesterday: Mark? = nil) {
+            self.id = id; self.icon = icon; self.code = code; self.mark = mark; self.yesterday = yesterday
+        }
     }
 
     public struct Friend: Codable, Equatable, Sendable, Identifiable {
@@ -54,6 +60,17 @@ public struct TodaySummary: Codable, Equatable, Sendable {
 
         public init(id: String, name: String, hue: Int?, loggedToday: Bool, lastActive: Date? = nil, cells: [FriendCell] = [], avatar: Data? = nil) {
             self.id = id; self.name = name; self.hue = hue; self.loggedToday = loggedToday; self.lastActive = lastActive; self.cells = cells; self.avatar = avatar
+        }
+
+        /// Their marks for one day: today's, or yesterday's (rows that existed then).
+        public func marks(yesterday: Bool) -> [Mark] {
+            yesterday ? cells.compactMap(\.yesterday) : cells.map(\.mark)
+        }
+
+        /// Every row logged for the day (what lights a face up on the widgets).
+        public func isDone(yesterday: Bool = false) -> Bool {
+            let m = marks(yesterday: yesterday)
+            return !m.isEmpty && !m.contains(.open)
         }
     }
 
@@ -74,6 +91,8 @@ public struct TodaySummary: Codable, Equatable, Sendable {
     public var myHue: Int?
     public var rows: [Row]
     public var friends: [Friend]
+    /// You, drawn like a friend (your face and your cells) for the whole-group widget.
+    public var me: Friend? = nil
     public var fetchedAt: Date
     /// Days you can still log, from the server (today, and yesterday while its window is open).
     public var openDays: [String]
@@ -95,6 +114,10 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         return max(0, n)
     }
     public var friendsLoggedCount: Int { friends.filter(\.loggedToday).count }
+    /// Friends with every row logged today.
+    public var friendsDoneCount: Int { friends.filter { $0.isDone() }.count }
+    /// You first, then everyone else (the whole-group widget).
+    public var everyone: [Friend] { (me.map { [$0] } ?? []) + friends }
     /// Whether a cell on `day` can be logged from the widget.
     public func canLog(_ day: String) -> Bool {
         phase == .active && !isOut && day >= startDate && openDays.contains(day)
@@ -130,24 +153,28 @@ public extension TodaySummary {
                 yesterday: Self.isActive(c, on: yesterday) ? Self.mark(myCells[c.id]?[yesterday]) : nil)
         }
 
+        func person(_ m: BoardResponse.Member) -> Friend {
+            let cells = (m.commitments ?? [])
+                .filter { Self.isActive($0, on: today) }
+                .sorted { ($0.order ?? 0) < ($1.order ?? 0) }
+                .map { c in FriendCell(id: c.id, icon: c.icon, code: c.code, mark: Self.mark(m.cells?[c.id]?[today]),
+                                       yesterday: Self.isActive(c, on: yesterday) && yesterday >= j.startDate ? Self.mark(m.cells?[c.id]?[yesterday]) : nil) }
+            return Friend(
+                id: m.userId,
+                name: m.displayName ?? "",
+                hue: m.hue?.degrees,
+                loggedToday: (m.cells ?? [:]).values.contains { $0[today] != nil && $0[today] != "autoFail" },
+                lastActive: m.lastActive.map { Date(timeIntervalSince1970: $0 / 1000) },
+                cells: cells,
+                avatar: Self.imageData(fromDataURL: m.avatar)
+            )
+        }
         let friends = board.members
             .filter { $0.isYou != true && $0.standing?.state != "out" }
-            .map { m -> Friend in
-                let cells = (m.commitments ?? [])
-                    .filter { Self.isActive($0, on: today) }
-                    .sorted { ($0.order ?? 0) < ($1.order ?? 0) }
-                    .map { c in FriendCell(id: c.id, icon: c.icon, code: c.code, mark: Self.mark(m.cells?[c.id]?[today])) }
-                return Friend(
-                    id: m.userId,
-                    name: m.displayName ?? "",
-                    hue: m.hue?.degrees,
-                    loggedToday: (m.cells ?? [:]).values.contains { $0[today] != nil && $0[today] != "autoFail" },
-                    lastActive: m.lastActive.map { Date(timeIntervalSince1970: $0 / 1000) },
-                    cells: cells,
-                    avatar: Self.imageData(fromDataURL: m.avatar)
-                )
-            }
+            .map(person)
             .sorted { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }
+        var meFace = person(me)
+        meFace.name = "You"
 
         self.init(
             journeyId: j.id,
@@ -162,6 +189,7 @@ public extension TodaySummary {
             myHue: me.hue?.degrees,
             rows: rows,
             friends: friends,
+            me: meFace,
             fetchedAt: now,
             openDays: me.standing?.openDays ?? [today]
         )
@@ -207,6 +235,13 @@ public extension TodaySummary {
             if day == today { r.mark = m } else if day == yesterday { r.yesterday = m }
             return r
         }
+        s.me?.cells = (me?.cells ?? []).map { c in
+            guard c.id == id else { return c }
+            var c = c
+            if day == today { c.mark = m } else if day == yesterday, c.yesterday != nil { c.yesterday = m }
+            return c
+        }
+        if let me = s.me { s.me?.loggedToday = me.cells.contains { $0.mark != .open } }
         return s
     }
 
@@ -223,12 +258,15 @@ public extension TodaySummary {
             r.mark = .open
             return r
         }
-        s.friends = friends.map { f in
+        let nextDay = Day.adding(1, to: wasToday) == day
+        func roll(_ f: Friend) -> Friend {
             var f = f
             f.loggedToday = false
-            f.cells = f.cells.map { var c = $0; c.mark = .open; return c }
+            f.cells = f.cells.map { var c = $0; c.yesterday = nextDay ? c.mark : nil; c.mark = .open; return c }
             return f
         }
+        s.friends = friends.map(roll)
+        s.me = me.map(roll)
         s.openDays = openDays.filter { $0 >= wasToday } + [day]
         if s.phase == .lobby, day >= startDate { s.phase = .active }
         if day > endDate { s.phase = .ended }
@@ -259,6 +297,10 @@ public extension TodaySummary {
             Friend(id: "3", name: "Jo", hue: 330, loggedToday: true, lastActive: Date().addingTimeInterval(-86000),
                    cells: [FriendCell(id: "j1", icon: "phone", code: "PH", mark: .fail), FriendCell(id: "j2", icon: "bed", code: "BD", mark: .skip)]),
         ],
+        me: Friend(id: "me", name: "You", hue: 30, loggedToday: true,
+                   cells: [FriendCell(id: "a", icon: "shoe", code: "RUN", mark: .done, yesterday: .done),
+                           FriendCell(id: "b", icon: "book", code: "RD", mark: .skip, yesterday: .fail),
+                           FriendCell(id: "c", icon: "candy", code: "NS", mark: .open, yesterday: .done)]),
         fetchedAt: Date(timeIntervalSince1970: 0),
         openDays: ["2026-12-11", "2026-12-12"]
     )

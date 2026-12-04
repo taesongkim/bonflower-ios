@@ -70,13 +70,59 @@ public enum SummaryCache {
         guard let data = KeychainItem.read(service: service) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .secondsSince1970
-        return try? d.decode(TodaySummary.self, from: data)
+        guard var s = try? d.decode(TodaySummary.self, from: data) else { return nil }
+        // Faces come back from their own files, so a redraw from the saved copy still shows everyone's drawing.
+        s.friends = s.friends.map { var f = $0; f.avatar = AvatarCache.load(f.id); return f }
+        if let id = s.me?.id { s.me?.avatar = AvatarCache.load(id) }
+        return s
     }
 
     public static func save(_ s: TodaySummary?) {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .secondsSince1970
         KeychainItem.write(service: service, data: s.flatMap { try? e.encode($0) })
+        if let s { AvatarCache.keep(s.everyone) } else { AvatarCache.clear() }
+    }
+}
+
+/// Everyone's drawings, one small file each in the widget's own Caches folder (too big for the Keychain item, and
+/// not secret: they're the faces the board shows). Rewritten only when a drawing changes.
+public enum AvatarCache {
+    static var folder: URL? {
+        guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent("avatars", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func file(_ id: String) -> URL? {
+        let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        guard !safe.isEmpty else { return nil }
+        return folder?.appendingPathComponent(safe)
+    }
+
+    public static func load(_ id: String) -> Data? { file(id).flatMap { try? Data(contentsOf: $0) } }
+
+    /// Saves these people's drawings and forgets anyone else's.
+    public static func keep(_ people: [TodaySummary.Friend]) {
+        guard let dir = folder else { return }
+        var keepNames = Set<String>()
+        for p in people {
+            guard let url = file(p.id) else { continue }
+            keepNames.insert(url.lastPathComponent)
+            if let data = p.avatar {
+                if (try? Data(contentsOf: url)) != data { try? data.write(to: url, options: .atomic) }
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where !keepNames.contains(name) {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
+    public static func clear() {
+        if let dir = folder { try? FileManager.default.removeItem(at: dir) }
     }
 }
 

@@ -64,6 +64,29 @@ final class TodaySummaryTests: XCTestCase {
         XCTAssertEqual(s.rolledOver(to: "2027-01-01").phase, .ended)
     }
 
+    func testWholeGroup() throws {
+        let s = try XCTUnwrap(TodaySummary(board: fixture()))
+        // You come first, under "You", with your own cells (c3 was archived, c4 isn't made yet).
+        XCTAssertEqual(s.everyone.map(\.name), ["You", "Sam", "Ari"])
+        XCTAssertEqual(s.me?.cells.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(s.me?.cells.map(\.mark), [.done, .open])
+        XCTAssertFalse(s.me?.isDone() ?? true)
+        // Friends' yesterday: Ari did theirs; Sam's row has nothing yesterday.
+        XCTAssertEqual(s.friends[1].cells.map(\.yesterday), [.done])
+        XCTAssertEqual(s.friends[0].cells.map(\.yesterday), [.open])
+        XCTAssertTrue(s.friends[1].isDone(yesterday: true))
+        XCTAssertTrue(s.friends[0].isDone(), "a skip counts as logged")
+        XCTAssertTrue(s.friends[1].isDone(), "the day-closing fail counts too")
+        XCTAssertEqual(s.friendsDoneCount, 2)
+        // Logging from the widget lights your face up at once.
+        let t = s.setting("done", commitment: "c2", on: "2026-12-04")
+        XCTAssertTrue(t.me?.isDone() ?? false)
+        // At midnight today's marks move to yesterday for everyone.
+        let r = s.rolledOver(to: "2026-12-05")
+        XCTAssertEqual(r.friends[0].cells.map(\.yesterday), [.skip])
+        XCTAssertEqual(r.me?.cells.map(\.mark), [.open, .open])
+    }
+
     func testLobby() {
         var s = TodaySummary.sample
         s.phase = .lobby
@@ -80,6 +103,8 @@ final class TodaySummaryTests: XCTestCase {
         let back = try d.decode(TodaySummary.self, from: e.encode(s))
         XCTAssertEqual(back.rows, s.rows)
         XCTAssertEqual(back.today, s.today)
+        XCTAssertEqual(back.me?.cells, s.me?.cells)
+        XCTAssertEqual(back.friends.map(\.cells), s.friends.map(\.cells))
     }
 }
 

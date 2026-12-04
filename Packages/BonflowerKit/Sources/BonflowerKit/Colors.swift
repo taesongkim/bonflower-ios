@@ -90,5 +90,25 @@ public enum Palette {
     public static let text3 = Color(oklchL: 0.680, c: 0.010, h: nh)   // --ink3
     /// --line2: the ring around an open cell.
     public static let line2 = Color(oklchL: 0.950, c: 0.008, h: nh, opacity: 0.20)
+    /// The unfilled part of a progress segment or ring (oklch .32 .004 95).
+    public static let track = Color(oklchL: 0.320, c: 0.004, h: nh)
+    /// A faint divider (ink at 10%).
+    public static let rule = Color(oklchL: 0.950, c: 0.008, h: nh, opacity: 0.10)
+}
+
+public extension Color {
+    /// The disc behind a face (base.css .av): color-mix(in oklab, player 22%, card).
+    static func faceDisc(_ hue: Int?) -> Color {
+        let card = OKLCH.lab(l: 0.235, c: 0.004, h: Palette.nh)
+        let p = hue.map { OKLCH.lab(l: 0.66, c: 0.11, h: Double($0)) } ?? OKLCH.lab(l: 0.770, c: 0.012, h: Palette.nh)
+        return Color(lab: OKLCH.mix(card, p, 0.22))
+    }
+
+    /// A drawing's ink as dark mode shows it: pad.js draws in oklch(.45 .11 h), and base.css lifts the image with
+    /// brightness(1.8) on the dark disc.
+    static func faceInk(_ hue: Int?) -> Color {
+        let v = OKLCH.rgb(l: 0.45, c: hue == nil ? 0.01 : 0.11, h: Double(hue ?? Int(Palette.nh)))
+        return Color(.sRGB, red: min(1, v.r * 1.8), green: min(1, v.g * 1.8), blue: min(1, v.b * 1.8))
+    }
 }
 #endif

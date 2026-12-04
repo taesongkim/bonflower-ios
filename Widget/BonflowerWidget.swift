@@ -10,28 +10,30 @@ struct BonflowerWidgets: WidgetBundle {
     }
 }
 
-/// Your rows for yesterday and today, tap a cell to log it. Large adds your friends.
+/// One row per commitment, tap an empty cell to log it. Large adds your friends.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "today", provider: Provider()) { entry in
+        StaticConfiguration(kind: "today", provider: TodayProvider()) { entry in
             TodayView(entry: entry)
                 .containerBackground(Palette.bg, for: .widget)
         }
         .configurationDisplayName("Today")
         .description("Log today and yesterday right from your Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .contentMarginsDisabled()
     }
 }
 
-/// Who was active lately, and their cells for today.
+/// Your group: faces, and how far along everyone is today. Large shows the whole group (rings or bars) or a list.
 struct FriendsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "friends", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "friends", intent: FriendsConfig.self, provider: FriendsProvider()) { entry in
             FriendsView(entry: entry)
                 .containerBackground(Palette.bg, for: .widget)
         }
         .configurationDisplayName("Friends")
-        .description("Your friends' latest activity and their day so far.")
+        .description("Who's done for the day, at a glance.")
         .supportedFamilies([.systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
