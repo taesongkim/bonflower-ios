@@ -74,12 +74,27 @@ struct LogCellIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         UIStore.update { $0.selection = nil }
         guard ["done", "skip", "fail"].contains(status) else { return .result() }
-        await WidgetLoader.log(journeyId: journeyId, commitmentId: commitmentId, day: day, status: status,
+        let (j, c, d) = (journeyId, commitmentId, day)
+        await WidgetLoader.log(journeyId: j, commitmentId: c, day: d, status: status,
                                credentials: CredentialStore.load(),
-                               changed: { WidgetCenter.shared.reloadAllTimelines() })
+                               changed: {
+                                   // This log finished the day: the redraw carries the board's day-complete glow.
+                                   if let s = SummaryCache.load(), s.journeyId == j, let n = s.completedRows(on: d) {
+                                       UIStore.update { $0.celebrate = Celebration(day: d, commitmentId: c, at: Date(), rows: n) }
+                                   }
+                                   WidgetCenter.shared.reloadAllTimelines()
+                               })
         // The reload after this one draws the saved copy too (now confirmed, or put back if the server said no).
         UIStore.markQuick()
         return .result()
+    }
+}
+
+extension TodaySummary {
+    /// The number of rows on `day` if every one of them is logged, else nil.
+    func completedRows(on day: String) -> Int? {
+        let marks: [Mark] = day == today ? rows.map(\.mark) : day == yesterday ? rows.compactMap(\.yesterday) : []
+        return !marks.isEmpty && !marks.contains(.open) ? marks.count : nil
     }
 }
 
@@ -152,9 +167,9 @@ enum FriendsStyle: String, AppEnum {
 
 struct FriendsConfig: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Friends"
-    static var description = IntentDescription("Choose how the large widget shows your group.")
+    static var description = IntentDescription("Choose how the widget shows your group.")
 
-    @Parameter(title: "Large widget shows", default: .rings) var style: FriendsStyle
+    @Parameter(title: "Show", default: .rings) var style: FriendsStyle
 
     init() {}
 

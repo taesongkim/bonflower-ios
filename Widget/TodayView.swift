@@ -62,8 +62,6 @@ struct TodayBoard: View {
         return sel.commitmentId
     }
 
-    /// Open rows first, then the rest, each in board order.
-    var openFirst: [DayRow] { rows.filter { $0.mark == .open } + rows.filter { $0.mark != .open } }
 
     var body: some View {
         switch family {
@@ -76,33 +74,73 @@ struct TodayBoard: View {
         }
     }
 
+    // MARK: Lists that slide
+    //
+    // Both days' lists are drawn side by side and every page of a day's list is drawn in one column, inside a clipped
+    // window. A day switch or a page moves the window (Bonflower's 150ms ease-out), so the list reads as one
+    // continuous strip instead of crossfading between pictures.
+
+    /// The rows that exist on one day, with that day's marks.
+    func dayRows(_ y: Bool) -> [DayRow] {
+        s.rows.compactMap { r in
+            if y { return r.yesterday.map { DayRow(row: r, mark: $0) } }
+            return DayRow(row: r, mark: r.mark)
+        }
+    }
+
+    func openFirst(_ list: [DayRow]) -> [DayRow] { list.filter { $0.mark == .open } + list.filter { $0.mark != .open } }
+
+    /// Medium's order for a day: as they are up to 3; open ones first past that.
+    func mediumList(_ y: Bool) -> [DayRow] {
+        let r = dayRows(y)
+        return r.count <= 3 ? r : openFirst(r)
+    }
+
+    /// The page showing for a family on day `y` (the day that isn't showing always sits at its first page).
+    func page(_ key: String, y: Bool, count: Int, size: Int) -> Int {
+        guard y == showingYesterday else { return 0 }
+        let pages = max(1, (count + size - 1) / size)
+        return min(max(0, ui.page(key)), pages - 1)
+    }
+
+    /// The two days side by side in a clipped window of `height`, slid to the day that's showing.
+    @ViewBuilder func dayWindow<P: View>(height: CGFloat, @ViewBuilder panel: @escaping (Bool) -> P) -> some View {
+        if s.hasYesterday && s.phase == .active {
+            GeometryReader { geo in
+                HStack(alignment: .top, spacing: 24) {
+                    panel(true).frame(width: geo.size.width, height: height, alignment: .top).clipped()
+                    panel(false).frame(width: geo.size.width, height: height, alignment: .top).clipped()
+                }
+                .offset(x: showingYesterday ? 0 : -(geo.size.width + 24))
+                .animation(Motion.slide, value: showingYesterday)
+            }
+            .frame(height: height)
+            .clipped()
+        } else {
+            panel(false).frame(maxWidth: .infinity, alignment: .top).frame(height: height, alignment: .top).clipped()
+        }
+    }
+
     // MARK: Medium
 
-    struct Paging { let rows: [DayRow]; let page: Int; let pages: Int }
+    static let mediumRow: CGFloat = 30
+    static let mediumGap: CGFloat = 3
 
-    /// Medium: up to 3 rows as they are; 4 or 5, open ones first (the strip shows them all); 6 to 8, pages of 3.
-    var mediumPage: Paging {
-        let all = rows
-        if all.count <= 3 { return Paging(rows: all, page: 0, pages: 1) }
-        if all.count <= 5 { return Paging(rows: Array(openFirst.prefix(3)), page: 0, pages: 1) }
-        return paged(openFirst, size: 3, key: "medium")
-    }
-
-    func paged(_ list: [DayRow], size: Int, key: String) -> Paging {
-        let pages = max(1, (list.count + size - 1) / size)
-        let page = min(max(0, ui.page(key)), pages - 1)
-        return Paging(rows: Array(list.dropFirst(page * size).prefix(size)), page: page, pages: pages)
-    }
+    var mediumPages: Int { rows.count > 5 ? (rows.count + 2) / 3 : 1 }
+    var mediumPageNow: Int { mediumPages > 1 ? page("medium", y: showingYesterday, count: rows.count, size: 3) : 0 }
 
     private var medium: some View {
-        let p = mediumPage
+        let ordered = mediumList(showingYesterday)
+        let pages = mediumPages, pageNow = mediumPageNow
+        let windowH = 3 * Self.mediumRow + 2 * Self.mediumGap
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 14) {
                 dayTabs
                 Spacer(minLength: 0)
                 if stale { offlineMark }
                 if rows.count > 3 && phaseNote == nil {
-                    Strip(rows: rows, colors: colors, size: rows.count > 5 ? 9 : 10, outlined: p.pages > 1 ? Set(p.rows.map(\.id)) : [])
+                    Strip(rows: ordered, colors: colors, size: rows.count > 5 ? 9 : 10,
+                          window: pages > 1 ? pageNow * 3..<min(ordered.count, pageNow * 3 + 3) : nil)
                 } else {
                     if phaseNote == nil { Text(countText).font(.system(size: 12)).foregroundStyle(Palette.text3) }
                     Hearts(s: s, size: 10)
@@ -115,25 +153,58 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
             } else {
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(spacing: 3) {
-                        ForEach(p.rows) { r in rowView(r, height: 30, cell: 26) }
-                    }
-                    if p.pages > 1 && choosing == nil { Rail(page: p.page, pages: p.pages, family: "medium") }
+                    dayWindow(height: windowH) { y in mediumPanel(y) }
+                    if pages > 1 && choosing == nil { Rail(page: pageNow, pages: pages, family: "medium") }
                 }
                 Spacer(minLength: 0)
             }
         }
     }
 
+    private func mediumPanel(_ y: Bool) -> some View {
+        let list = mediumList(y)
+        let shown = list.count <= 5 ? Array(list.prefix(3)) : list
+        let pg = list.count > 5 ? page("medium", y: y, count: list.count, size: 3) : 0
+        return VStack(spacing: Self.mediumGap) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
+                rowView(r, y: y, index: i, list: shown, height: Self.mediumRow, cell: 26)
+            }
+        }
+        .offset(y: -CGFloat(pg) * 3 * (Self.mediumRow + Self.mediumGap))
+        .animation(Motion.slide, value: pg)
+    }
+
     // MARK: Large
 
-    var largePage: Paging {
-        rows.count <= 5 ? Paging(rows: rows, page: 0, pages: 1) : paged(rows, size: 6, key: "large")
+    func largeRowHeight(_ n: Int) -> CGFloat { n > 5 || n <= 3 ? 34 : 32 }
+
+    /// Height of one day's list on Large: six rows a page past five.
+    func largeListHeight(_ y: Bool) -> CGFloat {
+        let n = dayRows(y).count
+        let shown = min(n, 6)
+        guard shown > 0 else { return 0 }
+        return CGFloat(shown) * largeRowHeight(n) + CGFloat(shown - 1) * 2
+    }
+
+    private func largePanel(_ y: Bool) -> some View {
+        let list = dayRows(y)
+        let h = largeRowHeight(list.count)
+        let pg = list.count > 5 ? page("large", y: y, count: list.count, size: 6) : 0
+        return VStack(spacing: 2) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
+                rowView(r, y: y, index: i, list: list, height: h, cell: list.count <= 3 ? 28 : 26)
+            }
+        }
+        .offset(y: -CGFloat(pg) * 6 * (h + 2))
+        .animation(Motion.slide, value: pg)
     }
 
     private var large: some View {
-        let p = largePage
-        let few = rows.count <= 3
+        let n = rows.count
+        let pages = n > 5 ? (n + 5) / 6 : 1
+        let pageNow = pages > 1 ? page("large", y: showingYesterday, count: n, size: 6) : 0
+        let few = n <= 3
+        let windowH = max(largeListHeight(false), s.hasYesterday ? largeListHeight(true) : 0)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Text(s.challengeName).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text).lineLimit(1)
@@ -151,16 +222,13 @@ struct TodayBoard: View {
                     Segmented(s: s, showingYesterday: showingYesterday, dot: yesterdayWaiting).padding(.top, 10)
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(spacing: 2) {
-                        ForEach(p.rows) { r in rowView(r, height: p.pages > 1 || few ? 34 : 32, cell: few ? 28 : 26) }
-                    }
-                    if p.pages > 1 && choosing == nil {
-                        Rail(page: p.page, pages: p.pages, family: "large").frame(maxHeight: .infinity)
+                    dayWindow(height: windowH) { y in largePanel(y) }
+                    if pages > 1 && choosing == nil {
+                        Rail(page: pageNow, pages: pages, family: "large").frame(height: windowH)
                     }
                 }
                 .padding(.top, 8)
-                .frame(maxHeight: p.pages > 1 ? .infinity : nil, alignment: .top)
-                if p.pages == 1 && !s.friends.isEmpty {
+                if pages == 1 && !s.friends.isEmpty {
                     Rectangle().fill(Palette.rule).frame(height: 1).padding(.top, 10)
                     HStack {
                         Text("Friends today").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.text3)
@@ -171,7 +239,7 @@ struct TodayBoard: View {
                     .padding(.top, 10)
                     if few {
                         VStack(spacing: 4) {
-                            ForEach(s.friends.prefix(rows.count == 3 ? 3 : 4)) { f in FriendLine(f: f) }
+                            ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f) }
                         }
                         .padding(.top, 8)
                     } else {
@@ -219,7 +287,7 @@ struct TodayBoard: View {
                     if i > 0 { Spacer(minLength: 2) }
                     VStack(spacing: n <= 3 ? 7 : 6) {
                         CommitmentTag(icon: r.row.icon, code: r.row.code, color: colors.fill, size: n <= 3 ? 16 : n == 4 ? 14 : 13)
-                        cellButton(r, size: cell, choosingThis: false)
+                        cellButton(r, y: showingYesterday, size: cell, choosingThis: false)
                     }
                 }
             }
@@ -233,7 +301,7 @@ struct TodayBoard: View {
                             if i > 0 { Spacer(minLength: 2) }
                             VStack(spacing: 4) {
                                 CommitmentTag(icon: r.row.icon, code: r.row.code, color: colors.fill, size: 12)
-                                cellButton(r, size: 22, choosingThis: false)
+                                cellButton(r, y: showingYesterday, size: 22, choosingThis: false)
                             }
                         }
                         if line.count < 4 { ForEach(0..<(4 - line.count), id: \.self) { _ in Spacer(minLength: 2); Color.clear.frame(width: 22, height: 1) } }
@@ -299,29 +367,52 @@ struct TodayBoard: View {
         Image(systemName: "wifi.slash").font(.system(size: 10)).foregroundStyle(Palette.text3)
     }
 
-    /// Icon, title (or the choices, while they're open), and the cell.
-    private func rowView(_ r: DayRow, height: CGFloat, cell: CGFloat) -> some View {
-        let picking = choosing == r.id
+    /// Icon, title (or the choices, while they're open), and the cell, for a row on day `y`.
+    private func rowView(_ r: DayRow, y: Bool, index: Int, list: [DayRow], height: CGFloat, cell: CGFloat) -> some View {
+        let picking = y == showingYesterday && choosing == r.id
         return HStack(spacing: 9) {
             CommitmentTag(icon: r.row.icon, code: r.row.code, color: colors.fill, size: 16)
-            if picking {
-                Chips(s: s, row: r.row, day: day, colors: colors)
-            } else {
-                Text(r.title).font(.system(size: 14))
-                    .foregroundStyle(r.mark == .open ? Palette.text : Palette.text2)
-                    .lineLimit(1)
+            ZStack(alignment: .leading) {
+                if picking {
+                    Chips(s: s, row: r.row, day: day, colors: colors)
+                        .transition(AnyTransition.opacity.combined(with: .offset(x: 8)).animation(Motion.chips))
+                } else {
+                    Text(r.title).font(.system(size: 14))
+                        .foregroundStyle(r.mark == .open ? Palette.text : Palette.text2)
+                        .lineLimit(1)
+                        .transition(AnyTransition.opacity.animation(Motion.fast))
+                }
             }
             Spacer(minLength: 0)
-            cellButton(r, size: cell, choosingThis: picking)
+            cellButton(r, y: y, size: cell, choosingThis: picking)
+                .overlay { celebration(r, y: y, index: index, list: list, size: cell) }
         }
         .frame(height: height)
     }
 
+    /// The day-complete glow (dayfx.js): a white outline lights each cell of the finished day, starting at the cell
+    /// that finished it and cascading one step (75ms) per row away, then fades.
+    @ViewBuilder private func celebration(_ r: DayRow, y: Bool, index: Int, list: [DayRow], size: CGFloat) -> some View {
+        if let c = ui.celebrate, c.day == (y ? s.yesterday : s.today), y == showingYesterday {
+            let origin = list.firstIndex { $0.id == c.commitmentId } ?? index
+            let delay = Double(abs(index - origin)) * Motion.glowStep
+            RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                .strokeBorder(Color.white, lineWidth: 1)
+                .shadow(color: Color.white.opacity(0.9), radius: 1.5)
+                .shadow(color: Color.white.opacity(0.5), radius: 3)
+                .transition(.asymmetric(insertion: AnyTransition.opacity.animation(.easeOut(duration: Motion.glowIn).delay(delay)),
+                                        removal: AnyTransition.opacity.animation(.easeOut(duration: Motion.glowFade).delay(delay))))
+                .allowsHitTesting(false)
+        }
+    }
+
     /// An empty cell you can still log is a button that opens (or closes) its choices; a logged cell isn't a button
-    /// (a tap opens the app, where changes are made). A day that has closed shows its empty cells as dim blanks.
-    @ViewBuilder private func cellButton(_ r: DayRow, size: CGFloat, choosingThis: Bool) -> some View {
-        if r.mark == .open && canLogDay {
-            Button(intent: SelectCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: day)) {
+    /// (a tap opens the app, where changes are made) and pops in as it's logged, the board's pop. A day that has
+    /// closed shows its empty cells as dim blanks.
+    @ViewBuilder private func cellButton(_ r: DayRow, y: Bool, size: CGFloat, choosingThis: Bool) -> some View {
+        let d = y ? s.yesterday : s.today
+        if r.mark == .open && s.canLog(d) {
+            Button(intent: SelectCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: d)) {
                 ZStack {
                     CellView(mark: .open, colors: colors, size: size, open: true)
                     if choosingThis {
@@ -331,11 +422,16 @@ struct TodayBoard: View {
                     }
                 }
                 .frame(width: size, height: size)
+                .animation(Motion.fast, value: choosingThis)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(choosingThis ? "Close choices" : "\(r.title), \(showingYesterday ? "yesterday" : "today"): not logged. Tap to log.")
+            .accessibilityLabel(choosingThis ? "Close choices" : "\(r.title), \(y ? "yesterday" : "today"): not logged. Tap to log.")
         } else {
-            CellView(mark: r.mark, colors: colors, size: size, open: r.mark == .open && canLogDay)
+            CellView(mark: r.mark, colors: colors, size: size, open: r.mark == .open && s.canLog(d))
+                .id("\(r.id)-\(r.mark.rawValue)")
+                .transition(.asymmetric(insertion: AnyTransition.scale(scale: r.mark == .fail ? 0.94 : 0.86)
+                                            .animation(r.mark == .fail ? Motion.popFail : Motion.pop),
+                                        removal: .identity))
                 .accessibilityLabel("\(r.title): \(CellView.say(r.mark))")
         }
     }
@@ -422,22 +518,28 @@ struct Hearts: View {
     }
 }
 
-/// Every row's cell in a line of mini cells, outlining the ones on the page that's showing.
+/// Every row's cell in a line of mini cells, in the list's own order, with one outline around the ones on the page
+/// that's showing; the outline slides and stretches as the page changes.
 struct Strip: View {
     let rows: [DayRow]
     let colors: CellColors
     let size: CGFloat
-    var outlined: Set<String> = []
+    var window: Range<Int>? = nil
 
     var body: some View {
         HStack(spacing: 3) {
             ForEach(rows) { r in
                 CellView(mark: r.mark, colors: colors, size: size, open: true, glyphs: false)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                            .strokeBorder(outlined.contains(r.id) ? Palette.text.opacity(0.5) : .clear, lineWidth: 1)
-                            .padding(-2)
-                    )
+            }
+        }
+        .overlay(alignment: .leading) {
+            if let w = window, !w.isEmpty {
+                RoundedRectangle(cornerRadius: size * 0.3 + 1, style: .continuous)
+                    .strokeBorder(Palette.text.opacity(0.5), lineWidth: 1)
+                    .frame(width: CGFloat(w.count) * size + CGFloat(w.count - 1) * 3 + 4, height: size + 4)
+                    .offset(x: CGFloat(w.lowerBound) * (size + 3) - 2)
+                    .animation(Motion.slide, value: w.lowerBound)
+                    .animation(Motion.slide, value: w.count)
             }
         }
         .accessibilityElement()
@@ -504,7 +606,7 @@ struct Rail: View {
     }
 }
 
-/// Large's "Yesterday · Fri 11 | Today · Sat 12" switch.
+/// Large's Yesterday / Today switch. The highlight slides between the halves.
 struct Segmented: View {
     let s: TodaySummary
     let showingYesterday: Bool
@@ -514,6 +616,14 @@ struct Segmented: View {
         HStack(spacing: 2) {
             seg("Yesterday · \(DayHeader.weekdayLong(s.yesterday)) \(Int(s.yesterday.suffix(2)) ?? 0)", on: showingYesterday, yesterday: true)
             seg("Today · \(DayHeader.weekdayLong(s.today)) \(Int(s.today.suffix(2)) ?? 0)", on: !showingYesterday, yesterday: false)
+        }
+        .background(alignment: .leading) {
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.track)
+                    .frame(width: (g.size.width - 2) / 2, height: g.size.height)
+                    .offset(x: showingYesterday ? 0 : (g.size.width + 2) / 2)
+                    .animation(Motion.slide, value: showingYesterday)
+            }
         }
         .padding(2)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -527,8 +637,8 @@ struct Segmented: View {
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(on ? Palette.text : Palette.text2)
+            .animation(Motion.slide, value: on)
             .frame(maxWidth: .infinity, minHeight: 26)
-            .background(on ? Palette.track : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

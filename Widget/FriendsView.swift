@@ -88,16 +88,16 @@ struct FriendsBoard: View {
     private func column(_ f: TodaySummary.Friend) -> some View {
         let colors = CellColors(hue: f.hue)
         let n = max(1, f.cells.count)
-        let cell = min(9, (60 - 2 * CGFloat(n - 1)) / CGFloat(n))
+        let cell = min(12, (60 - 2 * CGFloat(n - 1)) / CGFloat(n))
         return VStack(spacing: 0) {
             Face(f, size: 40)
             Text(f.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.text).lineLimit(1)
                 .padding(.top, 6)
             HStack(spacing: 2) {
-                ForEach(f.cells) { c in CellView(mark: c.mark, colors: colors, size: cell, open: true, glyphs: false) }
+                ForEach(f.cells) { c in CellView(mark: c.mark, colors: colors, size: cell, open: true, glyphWeight: 3) }
             }
-            .frame(height: 9)
-            .padding(.top, 5)
+            .frame(height: 12)
+            .padding(.top, 4)
             Text(shortAgo(f.lastActive)).font(.system(size: 11)).foregroundStyle(Palette.text3).lineLimit(1)
                 .padding(.top, 4)
         }
@@ -146,7 +146,8 @@ struct FriendsBoard: View {
     }
 }
 
-/// One friend in the large list: face, name and how long ago, then their cells with each row's icon above.
+/// One friend in the large list: face, name and how long ago, then their cells with each row's icon above. Everyone
+/// at full strength here (Justin, Dec 4).
 struct ListRow: View {
     let f: TodaySummary.Friend
 
@@ -170,7 +171,6 @@ struct ListRow: View {
                 }
             }
         }
-        .opacity(f.isDone() ? 1 : GroupLook.dim)
     }
 }
 

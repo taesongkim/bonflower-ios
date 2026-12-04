@@ -24,7 +24,15 @@ enum Timelines {
             result = await WidgetLoader.load(credentials: CredentialStore.load(), now: now)
             quick = false
         }
-        var entries = [Entry(date: now, result: result, ui: ui, style: style)]
+        var shown = ui
+        shown.celebrate = ui.celebrating(now)
+        var entries = [Entry(date: now, result: result, ui: shown, style: style)]
+        // The day-complete glow fades on its own: the same look without it, once it has cascaded and held.
+        if let c = shown.celebrate {
+            var after = shown
+            after.celebrate = nil
+            entries.append(Entry(date: c.fadeAt, result: result, ui: after, style: style))
+        }
         // Open choices, a Yesterday tab or a later page go back to the resting look by themselves.
         if ui.isActive(now) { entries.append(Entry(date: ui.expires, result: result, style: style)) }
         // At the phone's midnight, show the new day with nothing logged, without waiting for the network.

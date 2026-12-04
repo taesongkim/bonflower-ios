@@ -11,12 +11,32 @@ struct WidgetUI: Codable, Equatable {
     /// Page index per widget size ("medium", "large").
     var pages: [String: Int] = [:]
     var touched: Date = .distantPast
+    /// The day that was just completed from the widget, for the board's day-complete glow.
+    var celebrate: Celebration? = nil
 
     static let lifetime: TimeInterval = 120
     var expires: Date { touched.addingTimeInterval(Self.lifetime) }
     func isActive(_ now: Date) -> Bool { expires > now && self != WidgetUI(touched: touched) }
 
     func page(_ family: String) -> Int { pages[family] ?? 0 }
+
+    /// The glow still showing at `now` (it is dropped once its fade has started, so a later reload can't replay it).
+    func celebrating(_ now: Date) -> Celebration? {
+        guard let c = celebrate, now < c.fadeAt else { return nil }
+        return c
+    }
+}
+
+/// A day completed from the widget: which day, the cell that completed it, and when.
+struct Celebration: Codable, Equatable {
+    var day: String
+    var commitmentId: String
+    var at: Date
+    /// Rows on that day, for how long the cascade runs.
+    var rows: Int
+
+    /// dayfx.js: the outline travels in (100ms), holds (340ms), and the last row lights 75ms a step after the first.
+    var fadeAt: Date { at.addingTimeInterval(Motion.glowIn + 0.34 + Double(max(0, rows - 1)) * Motion.glowStep) }
 }
 
 enum UIStore {

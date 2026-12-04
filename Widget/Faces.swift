@@ -63,6 +63,26 @@ enum GroupLook {
     static let ringGap = 12.0
 }
 
+/// Bonflower's motion (tokens.css, board.css, dayfx.js), for the widget's own transitions.
+enum Motion {
+    /// --ease-out: cubic-bezier(.2,.8,.2,1).
+    static func easeOut(_ d: Double) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: d) }
+    /// --slide (150ms): pages, the day switch, the strip's outline, the segmented highlight.
+    static let slide = easeOut(0.15)
+    /// --t-fast (100ms): small state changes (title out, the open cell's ring).
+    static let fast = easeOut(0.1)
+    /// The choices coming in (between --t and --t-medium).
+    static let chips = easeOut(0.16)
+    /// board.css pop: .86 → 1.13 → 1 over 410ms (a spring with the same overshoot and length).
+    static let pop = Animation.spring(duration: 0.41, bounce: 0.45)
+    /// A "didn't happen" cell settles from .94 without overshoot, 180ms.
+    static let popFail = easeOut(0.18)
+    /// dayfx.js: 75ms a row away from the cell that finished the day; travel in 100ms, fade 870ms.
+    static let glowStep = 0.075
+    static let glowIn = 0.1
+    static let glowFade = 0.87
+}
+
 extension View {
     /// CSS drop-shadow(0 0 1px c) drop-shadow(0 0 2px c) with c at `strength`, when `on`.
     @ViewBuilder func glow(_ color: Color, strength: Double, on: Bool) -> some View {

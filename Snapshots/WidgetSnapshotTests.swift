@@ -64,6 +64,9 @@ final class WidgetSnapshotTests: XCTestCase {
         try render(today(three2, .systemMedium, pickPlain), medium, "today-medium-3-choosing")
         try render(today(three, .systemMedium, ui { $0.todayShowsYesterday = true }), medium, "today-medium-3-yesterday")
         try render(today(Samples.me(3, today: [.done, .fail, .done]), .systemMedium), medium, "today-medium-3-all-logged")
+        let finished = Samples.me(3, today: [.done, .fail, .done])
+        try render(today(finished, .systemMedium, ui { $0.celebrate = Celebration(day: finished.today, commitmentId: "r3", at: Date(), rows: 3) }),
+                   medium, "today-medium-3-day-complete-glow")
 
         let five = Samples.me(5, today: [.done, .skip, .open, .open, .open])
         try render(today(five, .systemMedium), medium, "today-medium-5")
