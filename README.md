@@ -32,7 +32,7 @@ open Bonflower.xcodeproj
 
 - **CI** (`.github/workflows/build.yml`): every push runs the package tests and an unsigned simulator build.
 - **TestFlight** (`.github/workflows/testflight.yml`, run by hand): signs automatically with the App Store Connect
-  API key (secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`), archives, and uploads. The build number is the
+  API key (key 6WQLMDW5S9; the one secret is `ASC_KEY_P8`, the .p8 file's contents), archives, and uploads. The build number is the
   run number.
 - **By hand, as a fallback:** after `xcodegen generate`, choose Product → Archive in Xcode, then Distribute App →
   TestFlight & App Store.
