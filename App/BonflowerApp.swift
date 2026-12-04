@@ -14,6 +14,7 @@ struct BonflowerApp: App {
                 .ignoresSafeArea()
                 .background(Palette.bg)
                 .preferredColorScheme(.dark)
+                .onOpenURL { _ in }   // bonflower://board from a widget chip (a Level 2 Fail): opening the app is the point
         }
         .onChange(of: phase) { _, now in
             // You likely just logged something: the widget shows it as soon as you're back on the home screen.

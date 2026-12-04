@@ -49,6 +49,9 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.healthcare-fitness
+        CFBundleURLTypes:   # bonflower:// opens the app from a widget (a Level 2 Fail is confirmed there)
+          - CFBundleURLName: com.bonflower.ios
+            CFBundleURLSchemes: [bonflower]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bonflower.ios

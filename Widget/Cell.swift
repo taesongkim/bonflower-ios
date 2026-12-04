@@ -134,7 +134,7 @@ struct DayHeader: View {
 }
 
 /// A cell that changes the way the board's do (board.css .cell.pop, sparkle.js) when its status changes between two
-/// widget entries: Done pops (.86 → 1.13 → 1, 410ms) and sparkles, Skip pops, Didn't happen settles (.94 → 1, 180ms,
+/// widget entries: Success pops (.86 → 1.13 → 1, 410ms) and sparkles, Skip pops, Fail settles (.94 → 1, 180ms,
 /// no overshoot). A cell that loads already logged stays still, as on the board. Used for friends' cells too: on the
 /// board a friend's check-in pops and sparkles live.
 struct LiveCell: View {
