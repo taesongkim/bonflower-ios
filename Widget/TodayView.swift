@@ -186,6 +186,8 @@ struct MyGrid: View {
                     if titles {
                         if let sel = chosen(r) {
                             HStack(spacing: 6) {
+                                Text(r.title ?? r.code ?? "")
+                                    .font(.caption).foregroundStyle(Palette.text).lineLimit(1)
                                 Spacer(minLength: 0)
                                 Choices(s: s, row: r, day: sel.day, colors: colors, cell: cell * 0.85)
                             }
