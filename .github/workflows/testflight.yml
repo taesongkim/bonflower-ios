@@ -20,8 +20,29 @@ jobs:
         run: |
           [ -n "$ASC_KEY_P8" ] || { echo "::error::Add the repo secret ASC_KEY_P8 (the .p8 file's contents)"; exit 1; }
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
           echo "ASC_KEY_PATH=$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+      - name: Check the key with Apple
+        # Prints only a short hash of the key (to compare with the file) and Apple's answer, never the key.
+        run: |
+          echo "key body sha256: $(grep -v -- '-----' "$ASC_KEY_PATH" | tr -d ' \r\n' | shasum -a 256 | cut -c1-12)"
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import os, time, json, urllib.request, urllib.error, jwt
+          key = open(os.environ["ASC_KEY_PATH"]).read()
+          now = int(time.time())
+          def try_token(claims, label):
+              tok = jwt.encode(claims, key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+              req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?limit=5", headers={"Authorization": "Bearer " + tok})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      apps = json.load(r)["data"]
+                      print(label, "OK:", r.status, [(a["attributes"]["name"], a["attributes"]["bundleId"]) for a in apps])
+              except urllib.error.HTTPError as e:
+                  print(label, "FAILED:", e.code, e.read().decode()[:400])
+          try_token({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, "team key")
+          try_token({"sub": "user", "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, "individual key")
+          PY
       - name: Generate the Xcode project
         run: brew install xcodegen && xcodegen generate
       - name: Archive (signed)
