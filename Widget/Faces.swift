@@ -231,18 +231,22 @@ struct Sparkle: View {
                     // drops the animation the dot simply never shows; it can't be left sitting on the cell (build 14).
                     // Inserted, iOS's own scale transition grows it back to 0.6 around its own spot and lets it shrink
                     // away. Only built-in transitions: widgets ignore custom ones.
+                    // Each dot is drawn at its spot inside a frame the size of the whole burst, so the scale's
+                    // anchor (the dot's spot) lies inside the frame: anchors outside a view's frame get clamped.
+                    let w = size + 2 * Self.reach
+                    let at = UnitPoint(x: 0.5 + p.end.width / w, y: 0.5 + p.end.height / w)
                     Circle().fill(p.color).frame(width: p.d, height: p.d)
-                        .scaleEffect(Self.rest)
-                        .scaleEffect(startFrame ? 0.6 / Self.rest : 1)
-                        // The transition sits before the offset, so it scales the dot around its own centre (a scale
-                        // anchor outside the view's frame gets clamped). A transition is a trait, so it still applies.
+                        .position(x: w / 2 + p.end.width, y: w / 2 + p.end.height)
+                        .frame(width: w, height: w)
+                        .scaleEffect(Self.rest, anchor: at)
+                        .scaleEffect(startFrame ? 0.6 / Self.rest : 1, anchor: at)
                         .transition(.asymmetric(
-                            insertion: .scale(scale: 0.6 / Self.rest).animation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.55)),
+                            insertion: .scale(scale: 0.6 / Self.rest, anchor: at).animation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.55)),
                             removal: .identity))
-                        .offset(p.end)
                 }
             }
         }
+        .frame(width: size + 2 * Self.reach, height: size + 2 * Self.reach)
         .frame(width: size, height: size)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
