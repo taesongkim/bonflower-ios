@@ -293,7 +293,7 @@ struct TodayBoard: View {
             .padding(.top, 10)
             if few {
                 VStack(spacing: 4) {
-                    ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f, today: s.today) }
+                    ForEach(s.friends.prefix(n == 3 ? 3 : 4)) { f in FriendLine(f: f, today: s.today, most: s.friends.prefix(n == 3 ? 3 : 4).map(\.cells.count).max() ?? 0) }
                 }
                 .padding(.top, 8)
             } else {
@@ -784,6 +784,8 @@ struct SmallChoices: View {
 struct FriendLine: View {
     let f: TodaySummary.Friend
     var today: String = ""
+    /// The most rows anyone listed has: everyone's cells share the size that fits it.
+    var most: Int = 0
 
     var body: some View {
         let colors = CellColors(hue: f.hue)
@@ -793,7 +795,7 @@ struct FriendLine: View {
             Text(shortAgo(f.lastActive)).font(.system(size: 12)).foregroundStyle(Palette.text3).lineLimit(1)
             Spacer(minLength: 4)
             HStack(spacing: 4) {
-                ForEach(f.cells.prefix(8)) { c in LiveCell(mark: c.mark, colors: colors, size: f.cells.count > 5 ? 12 : 16, key: c.id + today) }
+                ForEach(f.cells.prefix(8)) { c in LiveCell(mark: c.mark, colors: colors, size: max(most, f.cells.count) > 5 ? 12 : 16, key: c.id + today) }
             }
         }
         .frame(height: 26)

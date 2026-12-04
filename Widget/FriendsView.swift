@@ -73,7 +73,7 @@ struct FriendsBoard: View {
             .frame(height: 18)
             .padding(.horizontal, 4)
             HStack(alignment: .top, spacing: 2) {
-                ForEach(shown) { f in column(f) }
+                ForEach(shown) { f in column(f, most: shown.map(\.cells.count).max() ?? 1) }
                 if s.friends.count > shown.count {
                     VStack(spacing: 6) {
                         Text("+\(s.friends.count - shown.count)")
@@ -92,9 +92,10 @@ struct FriendsBoard: View {
         }
     }
 
-    private func column(_ f: TodaySummary.Friend) -> some View {
+    /// `most`: the most rows anyone shown has; everyone's cells take the size that fits it (Justin, Dec 4).
+    private func column(_ f: TodaySummary.Friend, most: Int) -> some View {
         let colors = CellColors(hue: f.hue)
-        let n = max(1, f.cells.count)
+        let n = max(1, most)
         let cell = min(12, (60 - 2 * CGFloat(n - 1)) / CGFloat(n))
         return VStack(spacing: 0) {
             Face(f, size: 40)
@@ -131,7 +132,7 @@ struct FriendsBoard: View {
                 ForEach(Array(top.enumerated()), id: \.element.id) { i, f in
                     VStack(spacing: 0) {
                         if i > 0 { Rectangle().fill(Palette.text.opacity(0.08)).frame(height: 1) }
-                        ListRow(f: f, today: s.today).frame(height: i > 0 ? 49 : 50)
+                        ListRow(f: f, today: s.today, most: top.map(\.cells.count).max() ?? 0).frame(height: i > 0 ? 49 : 50)
                     }
                 }
             }
@@ -157,10 +158,12 @@ struct FriendsBoard: View {
 struct ListRow: View {
     let f: TodaySummary.Friend
     var today: String = ""
+    /// The most rows anyone in the list has: everyone's cells share the size that fits it.
+    var most: Int = 0
 
     var body: some View {
         let colors = CellColors(hue: f.hue)
-        let size: CGFloat = f.cells.count > 5 ? 14 : 18
+        let size: CGFloat = max(most, f.cells.count) > 5 ? 14 : 18
         HStack(spacing: 11) {
             Face(f, size: 32)
             VStack(alignment: .leading, spacing: 1) {
@@ -168,7 +171,7 @@ struct ListRow: View {
                 Text(agoText(f.lastActive)).font(.system(size: 12)).foregroundStyle(Palette.text3).lineLimit(1)
             }
             Spacer(minLength: 4)
-            HStack(spacing: f.cells.count > 5 ? 4 : 6) {
+            HStack(spacing: max(most, f.cells.count) > 5 ? 4 : 6) {
                 ForEach(f.cells.prefix(8)) { c in
                     VStack(spacing: 4) {
                         CommitmentTag(icon: c.icon, code: c.code, color: colors.fill, size: 11)
