@@ -80,6 +80,36 @@ public enum SummaryCache {
     }
 }
 
+/// The empty cell the widget is asking about: a tap on an empty cell shows its choices (done, skip, didn't happen)
+/// in place, and nothing is logged until one is picked. Forgotten after 90 seconds.
+public struct CellSelection: Codable, Equatable, Sendable {
+    public var journeyId: String
+    public var commitmentId: String
+    public var day: String
+    public var at: Date
+
+    public init(journeyId: String, commitmentId: String, day: String, at: Date = Date()) {
+        self.journeyId = journeyId; self.commitmentId = commitmentId; self.day = day; self.at = at
+    }
+
+    public static let lifetime: TimeInterval = 90
+    public var expires: Date { at.addingTimeInterval(Self.lifetime) }
+}
+
+public enum SelectionStore {
+    static let service = "com.bonflower.ios.selection"
+
+    public static func load(now: Date = Date()) -> CellSelection? {
+        guard let data = KeychainItem.read(service: service),
+              let s = try? JSONDecoder().decode(CellSelection.self, from: data), s.expires > now else { return nil }
+        return s
+    }
+
+    public static func save(_ s: CellSelection?) {
+        KeychainItem.write(service: service, data: s.flatMap { try? JSONEncoder().encode($0) })
+    }
+}
+
 /// One generic-password item per service, in the default access group (the first keychain-access-groups entry,
 /// shared by the app and the widget), readable after the first unlock so the widget can refresh while locked.
 enum KeychainItem {

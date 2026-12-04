@@ -39,6 +39,8 @@ struct FriendsWidget: Widget {
 struct Entry: TimelineEntry {
     let date: Date
     let result: LoadResult
+    /// The empty cell whose choices are showing, if any.
+    var selection: CellSelection? = nil
 }
 
 struct Provider: TimelineProvider {
@@ -46,7 +48,7 @@ struct Provider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
         if context.isPreview { return completion(placeholder(in: context)) }
-        if let cached = SummaryCache.load() { return completion(Entry(date: Date(), result: .summary(cached))) }
+        if let cached = SummaryCache.load() { return completion(Entry(date: Date(), result: .summary(cached), selection: SelectionStore.load())) }
         Task { completion(Entry(date: Date(), result: await WidgetLoader.load(credentials: CredentialStore.load()))) }
     }
 
@@ -54,7 +56,10 @@ struct Provider: TimelineProvider {
         Task {
             let now = Date()
             let result = await WidgetLoader.load(credentials: CredentialStore.load(), now: now)
-            var entries = [Entry(date: now, result: result)]
+            let selection = SelectionStore.load(now: now)
+            var entries = [Entry(date: now, result: result, selection: selection)]
+            // Open choices close by themselves after a while.
+            if let sel = selection { entries.append(Entry(date: sel.expires, result: result)) }
             // At the phone's midnight, show the new day with nothing logged, without waiting for the network.
             let cal = Calendar.current
             if let midnight = cal.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime),

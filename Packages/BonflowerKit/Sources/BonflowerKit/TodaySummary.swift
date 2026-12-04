@@ -22,7 +22,7 @@ public struct TodaySummary: Codable, Equatable, Sendable {
         public var title: String?
         /// A commitment icon id (Widget/Icons.xcassets "ic-<id>"), or nil for letters.
         public var icon: String?
-        /// Level 2: a logged Fail costs a life and needs the app's confirm, so the widget never logs one.
+        /// Level 2: a logged Fail costs a life and needs the app's confirm, so the widget never offers one.
         public var lockIn: Bool
         public var mark: Mark
         public var yesterday: Mark?
@@ -101,16 +101,6 @@ public struct TodaySummary: Codable, Equatable, Sendable {
     }
     /// Whether yesterday is a challenge day at all (day 1 has none).
     public var hasYesterday: Bool { phase != .lobby && yesterday >= startDate }
-
-    /// What one tap on a cell writes: empty → done → skip → didn't happen → empty. Level 2 rows skip "didn't happen".
-    public static func next(after mark: Mark, lockIn: Bool) -> String {
-        switch mark {
-        case .open: return "done"
-        case .done: return "skip"
-        case .skip: return lockIn ? "clear" : "fail"
-        case .fail: return "clear"
-        }
-    }
 }
 
 public extension TodaySummary {

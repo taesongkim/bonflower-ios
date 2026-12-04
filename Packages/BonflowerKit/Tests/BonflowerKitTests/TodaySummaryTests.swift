@@ -43,12 +43,8 @@ final class TodaySummaryTests: XCTestCase {
         XCTAssertTrue(s.canLog("2026-12-04"))
         XCTAssertTrue(s.canLog("2026-12-03"))
         XCTAssertFalse(s.canLog("2026-12-02"), "closed day")
-        // The tap cycle; Level 2 never logs a Fail from the widget.
-        XCTAssertEqual(TodaySummary.next(after: .open, lockIn: false), "done")
-        XCTAssertEqual(TodaySummary.next(after: .done, lockIn: false), "skip")
-        XCTAssertEqual(TodaySummary.next(after: .skip, lockIn: false), "fail")
-        XCTAssertEqual(TodaySummary.next(after: .skip, lockIn: true), "clear")
-        XCTAssertEqual(TodaySummary.next(after: .fail, lockIn: false), "clear")
+        let sel = CellSelection(journeyId: "j", commitmentId: "c", day: "2026-12-04", at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(sel.expires, Date(timeIntervalSince1970: 190))
         // Optimistic update.
         let t = s.setting("skip", commitment: "c2", on: "2026-12-03")
         XCTAssertEqual(t.rows[1].yesterday, .skip)

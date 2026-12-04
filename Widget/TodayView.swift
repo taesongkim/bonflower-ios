@@ -8,8 +8,8 @@ struct TodayView: View {
 
     var body: some View {
         switch entry.result {
-        case .summary(let s): TodayBoard(s: s, family: family, stale: false)
-        case .offline(let s?): TodayBoard(s: s, family: family, stale: true)
+        case .summary(let s): TodayBoard(s: s, family: family, stale: false, selection: entry.selection)
+        case .offline(let s?): TodayBoard(s: s, family: family, stale: true, selection: entry.selection)
         default: messageFor(entry.result, family: family)
         }
     }
@@ -19,6 +19,7 @@ private struct TodayBoard: View {
     let s: TodaySummary
     let family: WidgetFamily
     let stale: Bool
+    let selection: CellSelection?
 
     var colors: CellColors { CellColors(hue: s.myHue) }
     var mine: Color { .player(s.myHue) }
@@ -49,7 +50,7 @@ private struct TodayBoard: View {
                 Spacer(minLength: 0)
             } else {
                 Spacer(minLength: 0)
-                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 24, titles: false)
+                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 24, titles: false, selection: selection)
                 Spacer(minLength: 0)
             }
             HStack(spacing: 6) {
@@ -69,7 +70,7 @@ private struct TodayBoard: View {
                 Text(note).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
             } else {
-                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 26, titles: true)
+                MyGrid(s: s, rows: Array(s.rows.prefix(3)), cell: 26, titles: true, selection: selection)
                 Spacer(minLength: 0)
             }
         }
@@ -81,7 +82,7 @@ private struct TodayBoard: View {
             if let note = phaseNote {
                 Text(note).font(.title3.weight(.semibold)).foregroundStyle(Palette.text).padding(.vertical, 8)
             } else {
-                MyGrid(s: s, rows: Array(s.rows.prefix(5)), cell: 30, titles: true)
+                MyGrid(s: s, rows: Array(s.rows.prefix(5)), cell: 30, titles: true, selection: selection)
             }
             if !s.friends.isEmpty {
                 Rectangle().fill(Palette.soft).frame(height: 1).padding(.vertical, 2)
@@ -155,12 +156,14 @@ private struct TodayBoard: View {
 }
 
 /// Your rows as a slice of the board: the icon tag (and title on wider widgets), then yesterday's and today's cells.
-/// A cell you can still log is a button: each tap moves it one step (empty → done → skip → didn't happen → empty).
+/// An empty cell you can still log is a button that shows that row's choices in place: the real done, skip and
+/// didn't-happen cells, and an ×. A logged cell isn't a button (a tap opens the app, where changes are made).
 struct MyGrid: View {
     let s: TodaySummary
     let rows: [TodaySummary.Row]
     let cell: CGFloat
     let titles: Bool
+    let selection: CellSelection?
 
     var colors: CellColors { CellColors(hue: s.myHue) }
     var days: [String] { s.hasYesterday ? [s.yesterday, s.today] : [s.today] }
@@ -177,31 +180,76 @@ struct MyGrid: View {
             ForEach(rows) { r in
                 GridRow {
                     CommitmentTag(icon: r.icon, code: r.code, color: colors.fill, size: cell * 0.62)
-                    if titles {
-                        Text(r.title ?? r.code ?? "")
-                            .font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    if let sel = chosen(r) {
+                        if titles {
+                            Text("\(r.title ?? r.code ?? "") · \(sel.day == s.today ? "today" : "yesterday")")
+                                .font(.caption).foregroundStyle(Palette.text).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Choices(s: s, row: r, day: sel.day, colors: colors, cell: titles ? cell : cell * 0.9)
+                            .gridCellColumns(days.count)
+                    } else {
+                        if titles {
+                            Text(r.title ?? r.code ?? "")
+                                .font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        ForEach(days, id: \.self) { d in cellFor(r, on: d) }
                     }
-                    ForEach(days, id: \.self) { d in cellFor(r, on: d) }
                 }
             }
         }
     }
 
+    private func chosen(_ r: TodaySummary.Row) -> CellSelection? {
+        guard let sel = selection, sel.journeyId == s.journeyId, sel.commitmentId == r.id, s.canLog(sel.day) else { return nil }
+        let mark = sel.day == s.today ? r.mark : r.yesterday
+        return mark == .open ? sel : nil   // logged since: nothing to choose
+    }
+
     @ViewBuilder private func cellFor(_ r: TodaySummary.Row, on day: String) -> some View {
         let mark = (day == s.today ? r.mark : r.yesterday) ?? .open
         let exists = day == s.today || r.yesterday != nil
-        if exists && s.canLog(day) {
-            Button(intent: LogCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: day,
-                                         status: TodaySummary.next(after: mark, lockIn: r.lockIn))) {
-                CellView(mark: mark, colors: colors, size: cell, open: true)
+        if exists && mark == .open && s.canLog(day) {
+            Button(intent: SelectCellIntent(journeyId: s.journeyId, commitmentId: r.id, day: day)) {
+                CellView(mark: .open, colors: colors, size: cell, open: true)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(r.title ?? r.code ?? "Commitment"), \(day == s.today ? "today" : "yesterday"): \(CellView.say(mark)). Tap to change.")
+            .accessibilityLabel("\(r.title ?? r.code ?? "Commitment"), \(day == s.today ? "today" : "yesterday"): not logged. Tap to log.")
         } else if exists {
-            CellView(mark: mark, colors: colors, size: cell, open: false)
+            CellView(mark: mark, colors: colors, size: cell, open: mark == .open && s.canLog(day))
         } else {
             Color.clear.frame(width: cell, height: cell)
+        }
+    }
+}
+
+/// One row's choices: the three cells as they'd look once logged (Level 2 rows: done and skip only), then ×.
+private struct Choices: View {
+    let s: TodaySummary
+    let row: TodaySummary.Row
+    let day: String
+    let colors: CellColors
+    let cell: CGFloat
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(row.lockIn ? [TodaySummary.Mark.done, .skip] : [.done, .skip, .fail], id: \.self) { m in
+                Button(intent: LogCellIntent(journeyId: s.journeyId, commitmentId: row.id, day: day, status: m.rawValue)) {
+                    CellView(mark: m, colors: colors, size: cell)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Log \(CellView.say(m).lowercased())")
+            }
+            Button(intent: CancelSelectionIntent()) {
+                Image(systemName: "xmark")
+                    .font(.system(size: cell * 0.42, weight: .semibold))
+                    .foregroundStyle(Palette.text3)
+                    .frame(width: cell * 0.8, height: cell)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel")
         }
     }
 }

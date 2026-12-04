@@ -10,10 +10,11 @@ today's commitments, your lives, and which friends have logged today.
   `bf.tokens`, `bf.current`, `bf.acct`) whenever the web app changes it. The app saves the sign-in to a shared
   Keychain group. No change to bonflower.com is needed.
 - **Widget/**: a WidgetKit extension with two widgets. **Today** (small, medium, large, Lock Screen) shows your
-  rows as a slice of the board, yesterday and today. Each cell you can still log is a button (iOS 17 interactive
-  widgets, `LogCellIntent`): a tap moves it from empty to done, skip, didn't happen, and back to empty. Level 2 rows
-  skip "didn't happen", because that costs a life and needs the app's confirm. The writes go to
-  `PUT /api/me/entries`. **Friends** (medium, large) shows who was active lately, with their cells for today. Cells,
+  rows as a slice of the board, yesterday and today. Logging takes two taps and makes one write (iOS 17 interactive
+  widgets). A tap on an empty cell you can still log shows that row's choices in place: the real done, skip, and
+  didn't-happen cells, plus ×. Picking one sends a single `PUT /api/me/entries`. Level 2 rows leave out "didn't
+  happen" (it costs a life and needs the app's confirm). A logged cell never changes from the widget; a tap opens
+  the app. **Friends** (medium, large) shows who was active lately, with their cells for today. Cells,
   glyphs, and colors follow board.css. Commitment icons are the web's own SVGs (`Widget/Icons.xcassets`, regenerate
   with `scripts/sync-icons.sh ../bonflower-2`). The widget It reads the sign-in from the Keychain, calls `GET /api/home` to pick the
   challenge, then calls `GET /api/board`, and draws a `TodaySummary`. It refreshes about every 30 minutes, when you

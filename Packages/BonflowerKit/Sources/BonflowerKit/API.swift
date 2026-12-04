@@ -24,8 +24,7 @@ public struct BonflowerAPI: Sendable {
     public func home(token: String) async throws -> HomeResponse { try await get("/api/home", token: token) }
     public func board(token: String) async throws -> BoardResponse { try await get("/api/board", token: token) }
 
-    /// PUT /api/me/entries: log one cell. status is done | skip | fail | clear ("clear" un-logs; older servers
-    /// without the `undo` flag answer 400 badStatus). Throws APIError.refused with the server's code on a 4xx.
+    /// PUT /api/me/entries: log one cell (done | skip | fail). Throws APIError.refused with the server's code on a 4xx.
     public func setEntry(token: String, commitmentId: String, date: String, status: String) async throws {
         var req = URLRequest(url: base.appendingPathComponent("api/me/entries"))
         req.httpMethod = "PUT"
@@ -98,8 +97,9 @@ public enum WidgetLoader {
         }
     }
 
-    /// A tap on a widget cell. The cached summary changes first so the widget redraws at once; if the server says
-    /// no, the cache goes back. WidgetKit reloads the timeline after the intent, which fetches the real board.
+    /// A choice picked in the widget (one write: the widget never changes a logged cell). The cached summary changes
+    /// first so the widget redraws at once; if the server says no, the cache goes back. WidgetKit reloads the
+    /// timeline after the intent, which fetches the real board.
     @discardableResult
     public static func log(journeyId: String, commitmentId: String, day: String, status: String,
                            credentials: Credentials?, api: BonflowerAPI = BonflowerAPI()) async -> Bool {
@@ -109,10 +109,6 @@ public enum WidgetLoader {
         do {
             try await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: status)
             return true
-        } catch APIError.refused(400, _) where status == "clear" {
-            // No un-log on this server: wrap around to done instead of getting stuck.
-            if let b = before, b.journeyId == journeyId { SummaryCache.save(b.setting("done", commitment: commitmentId, on: day)) }
-            return (try? await api.setEntry(token: token, commitmentId: commitmentId, date: day, status: "done")) != nil
         } catch {
             SummaryCache.save(before)
             return false
