@@ -233,13 +233,13 @@ struct Sparkle: View {
                     // away. Only built-in transitions: widgets ignore custom ones.
                     Circle().fill(p.color).frame(width: p.d, height: p.d)
                         .scaleEffect(Self.rest)
-                        .offset(p.end)
-                        .scaleEffect(startFrame ? 0.6 / Self.rest : 1, anchor: UnitPoint(x: 0.5 + p.end.width / p.d, y: 0.5 + p.end.height / p.d))
+                        .scaleEffect(startFrame ? 0.6 / Self.rest : 1)
+                        // The transition sits before the offset, so it scales the dot around its own centre (a scale
+                        // anchor outside the view's frame gets clamped). A transition is a trait, so it still applies.
                         .transition(.asymmetric(
-                            insertion: .scale(scale: 0.6 / Self.rest,
-                                              anchor: UnitPoint(x: 0.5 + p.end.width / p.d, y: 0.5 + p.end.height / p.d))
-                                .animation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.55)),
+                            insertion: .scale(scale: 0.6 / Self.rest).animation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.55)),
                             removal: .identity))
+                        .offset(p.end)
                 }
             }
         }
