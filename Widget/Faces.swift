@@ -155,3 +155,100 @@ func agoText(_ at: Date?, now: Date = Date()) -> String {
     let t = shortAgo(at, now: now)
     return ["now", "yesterday", "–"].contains(t) ? t : t + " ago"
 }
+
+/// The board's sparkle (sparkle.js, Justin's tuning from Oct 27): when a cell is logged Done, eleven dots in the
+/// cell's color burst out from just past its edge and fade. Each cell has its own seeded pattern, like the board.
+/// The dots only appear as `on` turns true between two widget entries, so a log from the widget sparkles and a
+/// board that simply loads with Done cells doesn't.
+struct Sparkle: View {
+    let on: Bool
+    let seed: UInt32
+    let color: Color
+    let size: CGFloat
+    /// Snapshots only: draw the dots part way along their flight (0 = at the edge), with no animation.
+    var frozen: CGFloat? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let count = 11, travel: CGFloat = 5, offset: CGFloat = 7, dot: CGFloat = 3
+    static let sizeVar = 0.35, brightVar = 0.5, jitter = 16.0, baseSeed: UInt32 = 23
+    /// How far past a cell's edge the burst reaches (offset + travel + half the biggest dot, rounded up).
+    static let reach: CGFloat = 16
+
+    /// grid.js hash(): FNV-1a over the characters.
+    static func hash(_ s: String) -> UInt32 {
+        var h: UInt32 = 2166136261
+        for u in s.unicodeScalars { h = (h ^ u.value) &* 16777619 }
+        return h
+    }
+
+    struct Dot: Identifiable { let id: Int; let start: CGSize; let end: CGSize; let d: CGFloat; let color: Color }
+
+    var dots: [Dot] {
+        var a = seed &+ Self.baseSeed
+        func rand() -> Double {   // mulberry32, as sparkle.js
+            a = a &+ 0x6d2b79f5
+            var t = (a ^ (a >> 15)) &* (1 | a)
+            t = (t &+ ((t ^ (t >> 7)) &* (61 | t))) ^ t
+            return Double(t ^ (t >> 14)) / 4294967296
+        }
+        let r0 = size / 2 + Self.offset
+        return (0..<Self.count).map { k in
+            let ang = Double(k) / Double(Self.count) * 2 * .pi + 0.3 + (rand() - 0.5) * 2 * Self.jitter * .pi / 180
+            let x = CGFloat(cos(ang)), y = CGFloat(sin(ang))
+            let kz = 1 + (rand() - 0.5) * 2 * Self.sizeVar, b = 1 + (rand() - 0.5) * 2 * Self.brightVar
+            return Dot(id: k, start: CGSize(width: x * r0, height: y * r0),
+                       end: CGSize(width: x * (r0 + Self.travel), height: y * (r0 + Self.travel)),
+                       d: Self.dot * CGFloat(kz), color: color.mixed(with: b >= 1 ? .white : .black, by: abs(b - 1)))
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let t = frozen {
+                ForEach(dots) { p in
+                    Circle().fill(p.color).frame(width: p.d, height: p.d)
+                        .modifier(SparkleFlight(offset: CGSize(width: p.start.width + (p.end.width - p.start.width) * t,
+                                                               height: p.start.height + (p.end.height - p.start.height) * t),
+                                                scale: 0.6 + 0.4 * min(1, t * 4) - 0.55 * max(0, t - 0.25) / 0.75, opacity: t < 0.25 ? 1 : 1 - Double((t - 0.25) / 0.75)))
+                }
+            }
+            ForEach(dots) { p in
+                if on && !reduceMotion && frozen == nil {
+                    // Rests invisible at the end of its flight; inserted, it starts bright at the edge and flies out.
+                    Circle().fill(p.color).frame(width: p.d, height: p.d)
+                        .transition(.asymmetric(
+                            insertion: .modifier(active: SparkleFlight(offset: p.start, scale: 0.6, opacity: 1),
+                                                 identity: SparkleFlight(offset: p.end, scale: 0.45, opacity: 0))
+                                .animation(Motion.easeOut(0.45)),
+                            removal: .identity))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One sparkle dot's place along its flight. Its resting state (the end) is invisible, so once inserted it flies
+/// from the cell's edge outward, shrinking and fading, and stays gone.
+struct SparkleFlight: ViewModifier {
+    let offset: CGSize
+    let scale: CGFloat
+    let opacity: Double
+    func body(content: Content) -> some View {
+        content.scaleEffect(scale).opacity(opacity).offset(offset)
+    }
+}
+
+extension Color {
+    /// color-mix(in srgb, self, other share): sparkle.js lightens or darkens each dot a little.
+    func mixed(with other: Color, by share: Double) -> Color {
+        var (r1, g1, b1, a1): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var (r2, g2, b2, a2): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        UIColor(self).getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        UIColor(other).getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let t = CGFloat(min(1, max(0, share)))
+        return Color(red: Double(r1 + (r2 - r1) * t), green: Double(g1 + (g2 - g1) * t), blue: Double(b1 + (b2 - b1) * t))
+    }
+}

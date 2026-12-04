@@ -67,6 +67,14 @@ final class WidgetSnapshotTests: XCTestCase {
         let finished = Samples.me(3, today: [.done, .fail, .done])
         try render(today(finished, .systemMedium, ui { $0.celebrate = Celebration(day: finished.today, commitmentId: "r3", at: Date(), rows: 3) }),
                    medium, "today-medium-3-day-complete-glow")
+        // The sparkle a third of the way through its flight, on the cell just logged Done.
+        let colors = CellColors(hue: three.myHue)
+        try render(HStack(spacing: 40) {
+            ForEach([0.0, 0.3, 0.7], id: \.self) { t in
+                CellView(mark: .done, colors: colors, size: 26)
+                    .overlay { Sparkle(on: false, seed: Sparkle.hash("r1" + three.today), color: colors.fill, size: 26, frozen: t) }
+            }
+        }.scaleEffect(2), medium, "sparkle-frames")
 
         let five = Samples.me(5, today: [.done, .skip, .open, .open, .open])
         try render(today(five, .systemMedium), medium, "today-medium-5")

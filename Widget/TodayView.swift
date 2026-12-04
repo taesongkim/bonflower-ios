@@ -107,7 +107,7 @@ struct TodayBoard: View {
     /// a little past the list on every side (`inset`: 6 across, the row gap up and down) so the day-complete glow and
     /// the open cell's ring aren't cut off at the edges, without showing the next page.
     @ViewBuilder func dayWindow<P: View>(height: CGFloat, rowGap: CGFloat, @ViewBuilder panel: @escaping (Bool) -> P) -> some View {
-        let h: CGFloat = 6, v = rowGap
+        let h = Sparkle.reach, v = Sparkle.reach
         let days = s.hasYesterday && s.phase == .active ? [true, false] : [false]
         GeometryReader { geo in
             let w = geo.size.width
@@ -160,9 +160,9 @@ struct TodayBoard: View {
                     mediumPanel(ordered, page: pageNow)
                         .frame(maxWidth: .infinity, alignment: .top)
                         .frame(height: windowH, alignment: .top)
-                        .padding(.horizontal, 6).padding(.vertical, Self.mediumGap)
+                        .padding(Sparkle.reach)
                         .clipped()
-                        .padding(.horizontal, -6).padding(.vertical, -Self.mediumGap)
+                        .padding(-Sparkle.reach)
                     if pages > 1 && choosing == nil { Rail(page: pageNow, pages: pages, family: "medium") }
                 }
                 Spacer(minLength: 0)
@@ -177,6 +177,8 @@ struct TodayBoard: View {
         return VStack(spacing: Self.mediumGap) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
                 rowView(r, y: showingYesterday, index: i, list: shown, height: Self.mediumRow, cell: 26, slideCell: true)
+                    // Rows off the page hide, so the window can reach past the list for the sparkle and glow.
+                    .opacity(list.count <= 5 || i / 3 == pg ? 1 : 0)
             }
         }
         .offset(y: -CGFloat(list.count > 5 ? pg : 0) * 3 * (Self.mediumRow + Self.mediumGap))
@@ -186,7 +188,7 @@ struct TodayBoard: View {
     /// One row's cell for both days side by side in a one-cell window, slid to the day that's showing. The day that
     /// isn't showing draws its cell without a button, so a tap beside the window can't reach it.
     private func slidingCell(_ r: DayRow, index: Int, list: [DayRow], size: CGFloat, picking: Bool) -> some View {
-        let gap: CGFloat = 12
+        let gap: CGFloat = 40   // wider than the sparkle's reach, so the other day's cell never shows in the window
         let both = s.hasYesterday && s.phase == .active
         return HStack(spacing: gap) {
             if both { dayCell(r.row, y: true, index: index, list: list, size: size, picking: picking) }
@@ -195,9 +197,9 @@ struct TodayBoard: View {
         .offset(x: both && !showingYesterday ? -(size + gap) : 0)
         .animation(Motion.slide, value: showingYesterday)
         .frame(width: size, height: size, alignment: .leading)
-        .padding(5)
+        .padding(Sparkle.reach)
         .clipped()
-        .padding(-5)
+        .padding(-Sparkle.reach)
     }
 
     @ViewBuilder private func dayCell(_ row: TodaySummary.Row, y: Bool, index: Int, list: [DayRow], size: CGFloat, picking: Bool) -> some View {
@@ -206,6 +208,7 @@ struct TodayBoard: View {
             let r = DayRow(row: row, mark: mark)
             cellButton(r, y: y, size: size, choosingThis: shownDay && picking, live: shownDay)
                 .overlay { if shownDay { celebration(r, y: y, index: index, list: list, size: size) } }
+                .overlay { Sparkle(on: shownDay && mark == .done, seed: Sparkle.hash(row.id + (y ? s.yesterday : s.today)), color: colors.fill, size: size) }
         } else {
             Color.clear.frame(width: size, height: size)
         }
@@ -230,6 +233,7 @@ struct TodayBoard: View {
         return VStack(spacing: 2) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
                 rowView(r, y: y, index: i, list: list, height: h, cell: list.count <= 3 ? 28 : 26)
+                    .opacity(list.count <= 5 || i / 6 == pg ? 1 : 0)
             }
         }
         .offset(y: -CGFloat(pg) * 6 * (h + 2))
@@ -437,6 +441,7 @@ struct TodayBoard: View {
             } else {
                 cellButton(r, y: y, size: cell, choosingThis: picking)
                     .overlay { celebration(r, y: y, index: index, list: list, size: cell) }
+                    .overlay { Sparkle(on: r.mark == .done, seed: Sparkle.hash(r.id + (y ? s.yesterday : s.today)), color: colors.fill, size: cell) }
             }
         }
         .frame(height: height)
