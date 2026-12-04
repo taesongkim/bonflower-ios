@@ -45,67 +45,73 @@ public struct Credentials: Codable, Equatable, Sendable {
 /// Readable after the first unlock since boot, so the widget can refresh while the phone is locked.
 public enum CredentialStore {
     static let service = "com.bonflower.ios.credentials"
-    static let account = "web"
 
     public static func load() -> Credentials? {
-        #if canImport(Security)
-        var q = baseQuery()
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Credentials.self, from: data)
-        #else
-        return nil
-        #endif
+        KeychainItem.read(service: service).flatMap { try? JSONDecoder().decode(Credentials.self, from: $0) }
     }
 
     /// Saves, or deletes when signed out. Returns true when what's stored changed.
     @discardableResult
     public static func save(_ c: Credentials?) -> Bool {
-        #if canImport(Security)
-        let old = load()
-        guard old != c else { return false }
-        SecItemDelete(baseQuery() as CFDictionary)
-        guard let c, c.isSignedIn, let data = try? JSONEncoder().encode(c) else { return true }
-        var q = baseQuery()
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
+        let new = (c?.isSignedIn == true) ? c : nil
+        guard load() != new else { return false }
+        KeychainItem.write(service: service, data: new.flatMap { try? JSONEncoder().encode($0) })
         return true
-        #else
-        return false
-        #endif
     }
-
-    #if canImport(Security)
-    private static func baseQuery() -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
-    }
-    #endif
 }
 
-/// The last good summary, in the App Group's shared defaults, for the widget to show when it can't reach the server.
-/// No titles of anyone else's rows are ever in it (the board never sends a friend's private titles).
+/// The last good summary, for the widget to show when it can't reach the server. Kept in the same shared Keychain
+/// group as the sign-in (no App Group needed). No titles of anyone else's rows are ever in it: the board never sends
+/// a friend's private titles.
 public enum SummaryCache {
-    public static let appGroup = "group.com.bonflower.ios"
-    static let key = "lastSummary.v1"
-
-    static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
+    static let service = "com.bonflower.ios.summary"
 
     public static func load() -> TodaySummary? {
-        guard let data = defaults.data(forKey: key) else { return nil }
+        guard let data = KeychainItem.read(service: service) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .secondsSince1970
         return try? d.decode(TodaySummary.self, from: data)
     }
 
     public static func save(_ s: TodaySummary?) {
-        guard let s else { defaults.removeObject(forKey: key); return }
         let e = JSONEncoder()
         e.dateEncodingStrategy = .secondsSince1970
-        if let data = try? e.encode(s) { defaults.set(data, forKey: key) }
+        KeychainItem.write(service: service, data: s.flatMap { try? e.encode($0) })
     }
+}
+
+/// One generic-password item per service, in the default access group (the first keychain-access-groups entry,
+/// shared by the app and the widget), readable after the first unlock so the widget can refresh while locked.
+enum KeychainItem {
+    static func read(service: String) -> Data? {
+        #if canImport(Security)
+        var q = query(service)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
+        #else
+        return nil
+        #endif
+    }
+
+    static func write(service: String, data: Data?) {
+        #if canImport(Security)
+        SecItemDelete(query(service) as CFDictionary)
+        guard let data else { return }
+        var q = query(service)
+        q[kSecValueData as String] = data
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+        #endif
+    }
+
+    #if canImport(Security)
+    static func query(_ service: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: "v1"]
+    }
+    #endif
 }

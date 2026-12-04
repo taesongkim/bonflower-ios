@@ -17,7 +17,7 @@ today's commitments, your lives, and which friends have logged today.
   no UIKit dependency, so a future full-native app can reuse it unchanged. Run its tests with
   `swift test --package-path Packages/BonflowerKit`.
 
-IDs: app `com.bonflower.ios`, widget `com.bonflower.ios.widget`, App Group `group.com.bonflower.ios`, Keychain
+IDs: app `com.bonflower.ios`, widget `com.bonflower.ios.widget`, shared Keychain
 group `<TeamID>.com.bonflower.ios.shared`. Team `SPJZZKVU87`.
 
 ## Build

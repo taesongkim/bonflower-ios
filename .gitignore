@@ -17,3 +17,6 @@ xcuserdata/
 *.p8
 *.p12
 *.mobileprovision
+
+# The CI distribution certificate, encrypted with a password derived from the API key secret (scripts/signing.py)
+!signing/distribution.p12
