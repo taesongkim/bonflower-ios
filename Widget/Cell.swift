@@ -49,9 +49,10 @@ struct CellView: View {
 
     static func say(_ m: TodaySummary.Mark) -> String {
         switch m {
-        case .done: return "Done"
-        case .skip: return "Skipped"
-        case .fail: return "Didn't happen"
+        // copy.js COPY.status / say (the general set, Nov 29): Success, Skip, Fail.
+        case .done: return "Success"
+        case .skip: return "Skip"
+        case .fail: return "Fail"
         case .open: return "Not logged"
         }
     }

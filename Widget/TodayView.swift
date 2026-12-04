@@ -718,7 +718,7 @@ struct Segmented: View {
     }
 }
 
-/// One row's choices as labeled chips: Done, Skip, Didn't happen (Level 2 rows: Done and Skip only).
+/// One row's choices as labeled chips: Success, Skip, Fail (on a Level 2 row, Fail opens the app to confirm).
 struct Chips: View {
     let s: TodaySummary
     let row: TodaySummary.Row
@@ -726,8 +726,12 @@ struct Chips: View {
     let colors: CellColors
     var fullWidth = false
 
-    static func options(_ row: TodaySummary.Row) -> [TodaySummary.Mark] { row.lockIn ? [.done, .skip] : [.done, .skip, .fail] }
-    static func label(_ m: TodaySummary.Mark) -> String { m == .done ? "Done" : m == .skip ? "Skip" : "Didn’t happen" }
+    static func options(_ row: TodaySummary.Row) -> [TodaySummary.Mark] { [.done, .skip, .fail] }
+    /// A Level 2 Fail costs a life and the app asks to confirm it, so on the widget that chip opens the
+    /// app instead of logging (Justin, Dec 4).
+    static let openApp = URL(string: "bonflower://board")!
+    /// copy.js COPY.status (general set): the words the board's check-in popup uses.
+    static func label(_ m: TodaySummary.Mark) -> String { m == .done ? "Success" : m == .skip ? "Skip" : "Fail" }
 
     var body: some View {
         if fullWidth {
@@ -737,21 +741,33 @@ struct Chips: View {
         }
     }
 
-    func chip(_ m: TodaySummary.Mark) -> some View {
-        Button(intent: LogCellIntent(journeyId: s.journeyId, commitmentId: row.id, day: day, status: m.rawValue)) {
-            HStack(spacing: fullWidth ? 7 : 4) {
-                CellView(mark: m, colors: colors, size: fullWidth ? 14 : 12, glyphWeight: 3)
-                Text(Self.label(m)).font(.system(size: fullWidth ? 13 : 12, weight: .medium)).foregroundStyle(Palette.text)
-                    .lineLimit(1).fixedSize()
-                if fullWidth { Spacer(minLength: 0) }
+    @ViewBuilder func chip(_ m: TodaySummary.Mark) -> some View {
+        if m == .fail && row.lockIn {
+            Link(destination: Self.openApp) { chipFace(m, opensApp: true) }
+                .accessibilityLabel("Fail: opens Bonflower to confirm")
+        } else {
+            Button(intent: LogCellIntent(journeyId: s.journeyId, commitmentId: row.id, day: day, status: m.rawValue)) {
+                chipFace(m, opensApp: false)
             }
-            .padding(.leading, fullWidth ? 8 : 6)
-            .padding(.trailing, fullWidth ? 8 : 7)
-            .frame(height: fullWidth ? 28 : 26)
-            .background(Palette.soft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityLabel("Log \(CellView.say(m).lowercased())")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Log \(CellView.say(m).lowercased())")
+    }
+
+    func chipFace(_ m: TodaySummary.Mark, opensApp: Bool) -> some View {
+        HStack(spacing: fullWidth ? 7 : 4) {
+            CellView(mark: m, colors: colors, size: fullWidth ? 14 : 12, glyphWeight: 3)
+            Text(Self.label(m)).font(.system(size: fullWidth ? 13 : 12, weight: .medium)).foregroundStyle(Palette.text)
+                .lineLimit(1).fixedSize()
+            if opensApp {
+                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.text3)
+            }
+            if fullWidth { Spacer(minLength: 0) }
+        }
+        .padding(.leading, fullWidth ? 8 : 6)
+        .padding(.trailing, fullWidth ? 8 : 7)
+        .frame(height: fullWidth ? 28 : 26)
+        .background(Palette.soft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
