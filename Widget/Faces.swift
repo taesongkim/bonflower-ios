@@ -175,6 +175,8 @@ struct Sparkle: View {
     let size: CGFloat
     /// Snapshots only: draw the dots part way along their flight (0 = at the edge), with no animation.
     var frozen: CGFloat? = nil
+    /// Snapshots only: the real dots as the insertion starts (checks the transition's anchor puts them on the ring).
+    var startFrame = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // The board's tuning, scaled up a little: on a widget the board's 3px dots over 450ms barely register.
@@ -182,6 +184,8 @@ struct Sparkle: View {
     static let sizeVar = 0.35, brightVar = 0.5, jitter = 16.0, baseSeed: UInt32 = 23
     /// How far past a cell's edge the burst reaches (offset + travel + half the biggest dot, rounded up).
     static let reach: CGFloat = 18
+    /// A dot's resting scale: effectively gone.
+    static let rest: CGFloat = 0.001
 
     /// grid.js hash(): FNV-1a over the characters.
     static func hash(_ s: String) -> UInt32 {
@@ -223,12 +227,18 @@ struct Sparkle: View {
             }
             ForEach(dots) { p in
                 if on && !reduceMotion && frozen == nil {
-                    // Rests invisible at the end of its flight; inserted, it starts bright at the edge and flies out.
+                    // Invisible by construction at rest (scaled to almost nothing at the end of its flight), so if iOS
+                    // drops the animation the dot simply never shows; it can't be left sitting on the cell (build 14).
+                    // Inserted, iOS's own scale transition grows it back to 0.6 around its own spot and lets it shrink
+                    // away. Only built-in transitions: widgets ignore custom ones.
                     Circle().fill(p.color).frame(width: p.d, height: p.d)
+                        .scaleEffect(Self.rest)
+                        .offset(p.end)
+                        .scaleEffect(startFrame ? 0.6 / Self.rest : 1, anchor: UnitPoint(x: 0.5 + p.end.width / p.d, y: 0.5 + p.end.height / p.d))
                         .transition(.asymmetric(
-                            insertion: .modifier(active: SparkleFlight(offset: p.start, scale: 0.6, opacity: 1),
-                                                 identity: SparkleFlight(offset: p.end, scale: 0.45, opacity: 0))
-                                .animation(Motion.easeOut(0.6)),
+                            insertion: .scale(scale: 0.6 / Self.rest,
+                                              anchor: UnitPoint(x: 0.5 + p.end.width / p.d, y: 0.5 + p.end.height / p.d))
+                                .animation(.timingCurve(0.55, 0, 0.85, 0.45, duration: 0.55)),
                             removal: .identity))
                 }
             }

@@ -62,9 +62,14 @@ enum UIStore {
     /// For the next few seconds, reloads draw from the saved copy (a tap shouldn't wait on the network).
     static func markQuick(for seconds: TimeInterval = 20) {
         defaults.set(Date().addingTimeInterval(seconds).timeIntervalSince1970, forKey: quickKey)
+        defaults.set(Date().timeIntervalSince1970, forKey: quickKey + ".since")
     }
 
+    /// Quick unless the app was used since the last tap: then the board may have changed there (a cell cleared, a
+    /// status changed), so the redraw fetches it.
     static func isQuick(now: Date = Date()) -> Bool {
-        defaults.double(forKey: quickKey) > now.timeIntervalSince1970
+        guard defaults.double(forKey: quickKey) > now.timeIntervalSince1970 else { return false }
+        if let used = AppActivity.lastUsed, used.timeIntervalSince1970 > defaults.double(forKey: quickKey + ".since") { return false }
+        return true
     }
 }

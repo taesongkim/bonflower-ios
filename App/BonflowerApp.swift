@@ -17,7 +17,10 @@ struct BonflowerApp: App {
         }
         .onChange(of: phase) { _, now in
             // You likely just logged something: the widget shows it as soon as you're back on the home screen.
-            if now == .background { WidgetCenter.shared.reloadAllTimelines() }
+            if now == .background || now == .inactive {
+                AppActivity.markUsed()   // the widget's next redraw fetches the board instead of its saved copy
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 }

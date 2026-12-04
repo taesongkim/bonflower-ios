@@ -75,6 +75,12 @@ final class WidgetSnapshotTests: XCTestCase {
                     .overlay { Sparkle(on: false, seed: Sparkle.hash("r1" + three.today), color: colors.fill, size: 26, frozen: t) }
             }
         }.scaleEffect(2), medium, "sparkle-frames")
+        try render(HStack(spacing: 40) {
+            CellView(mark: .done, colors: colors, size: 26)
+                .overlay { Sparkle(on: true, seed: Sparkle.hash("r1" + three.today), color: colors.fill, size: 26, startFrame: true) }
+            CellView(mark: .done, colors: colors, size: 26)
+                .overlay { Sparkle(on: true, seed: Sparkle.hash("r1" + three.today), color: colors.fill, size: 26) }
+        }.scaleEffect(2), medium, "sparkle-start-and-rest")
 
         let five = Samples.me(5, today: [.done, .skip, .open, .open, .open])
         try render(today(five, .systemMedium), medium, "today-medium-5")

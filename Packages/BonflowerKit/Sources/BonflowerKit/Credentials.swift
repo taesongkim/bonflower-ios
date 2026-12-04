@@ -114,6 +114,20 @@ public enum SummaryCache {
     }
 }
 
+/// When the app was last left (it may have changed cells there). The widget skips its saved copy and fetches the
+/// board when the app was used after its last tap, so a change made in the app (a cell cleared, say) shows at once.
+public enum AppActivity {
+    static let service = "com.bonflower.ios.appActivity"
+
+    public static func markUsed(_ at: Date = Date()) {
+        KeychainItem.write(service: service, data: String(at.timeIntervalSince1970).data(using: .utf8))
+    }
+
+    public static var lastUsed: Date? {
+        KeychainItem.read(service: service).flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+    }
+}
+
 /// Everyone's drawings, one small file each in the widget's own Caches folder (too big for the Keychain item, and
 /// not secret: they're the faces the board shows). Rewritten only when a drawing changes.
 public enum AvatarCache {

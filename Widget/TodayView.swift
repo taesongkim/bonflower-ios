@@ -459,8 +459,10 @@ struct TodayBoard: View {
                 .shadow(color: Color.white.opacity(0.5), radius: 3)
                 // Rests invisible: the outline lights as it's inserted and fades out within the same redraw, so it
                 // never waits on a later widget update to go away (iOS can hold those back for minutes).
-                .transition(.asymmetric(insertion: .modifier(active: Fade(opacity: 1), identity: Fade(opacity: 0))
-                                            .animation(Motion.glowHoldFade.delay(delay)),
+                // Like the sparkle: at rest it's scaled to nothing, so it can never stick. Inserted, iOS's own scale
+                // transition shows it full size, holds, and collapses it away (widgets ignore custom transitions).
+                .scaleEffect(Sparkle.rest)
+                .transition(.asymmetric(insertion: .scale(scale: 1 / Sparkle.rest).animation(Motion.glowHoldFade.delay(delay)),
                                         removal: .identity))
                 .allowsHitTesting(false)
         }
