@@ -113,10 +113,6 @@ struct TodayBoard: View {
                 Spacer(minLength: 0)
                 Text(note).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
-            } else if rows.count > 3 && allLogged {
-                Spacer(minLength: 0)
-                Across(rows: rows, colors: colors, cell: rows.count > 5 ? 26 : 34, icon: 16, gap: 8)
-                Spacer(minLength: 0)
             } else {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(spacing: 3) {
@@ -449,7 +445,7 @@ struct Strip: View {
     }
 }
 
-/// All rows across, icon over cell: Medium's "all logged" look.
+/// All rows across, icon over cell (retired from Medium on Dec 4; kept for a later size).
 struct Across: View {
     let rows: [DayRow]
     let colors: CellColors

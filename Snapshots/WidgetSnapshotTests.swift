@@ -68,10 +68,12 @@ final class WidgetSnapshotTests: XCTestCase {
         let five = Samples.me(5, today: [.done, .skip, .open, .open, .open])
         try render(today(five, .systemMedium), medium, "today-medium-5")
         try render(today(Samples.me(5, today: [.done, .skip, .done, .fail, .done]), .systemMedium), medium, "today-medium-5-all-logged")
+        try render(today(five, .systemMedium, ui { $0.todayShowsYesterday = true }), medium, "today-medium-5-yesterday")
 
         let eight = Samples.me(8, today: [.done, .skip, .done, .open, .open, .open, .open, .fail])
         try render(today(eight, .systemMedium), medium, "today-medium-8-page1")
         try render(today(eight, .systemMedium, ui { $0.pages["medium"] = 1 }), medium, "today-medium-8-page2")
+        try render(today(eight, .systemMedium, ui { $0.todayShowsYesterday = true }), medium, "today-medium-8-yesterday")
 
         try render(today(three, .systemLarge), large, "today-large-3")
         try render(today(five, .systemLarge), large, "today-large-5")

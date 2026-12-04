@@ -129,3 +129,9 @@ func shortAgo(_ at: Date?, now: Date = Date()) -> String {
     if m < 60 * 48 { return "yesterday" }
     return "\(m / (60 * 24))d"
 }
+
+/// The list's longer form: "now", "10m ago", "1hr ago", "yesterday", "3d ago".
+func agoText(_ at: Date?, now: Date = Date()) -> String {
+    let t = shortAgo(at, now: now)
+    return ["now", "yesterday", "–"].contains(t) ? t : t + " ago"
+}

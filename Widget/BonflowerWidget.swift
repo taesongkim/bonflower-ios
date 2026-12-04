@@ -19,7 +19,8 @@ struct TodayWidget: Widget {
         }
         .configurationDisplayName("Today")
         .description("Log today and yesterday right from your Home Screen.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        // Small is retired for now (Justin, Dec 4); its layout stays in TodayView for later.
+        .supportedFamilies([.systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }

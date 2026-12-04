@@ -157,7 +157,7 @@ struct ListRow: View {
             Face(f, size: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text(f.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.text).lineLimit(1)
-                Text(shortAgo(f.lastActive)).font(.system(size: 12)).foregroundStyle(Palette.text3).lineLimit(1)
+                Text(agoText(f.lastActive)).font(.system(size: 12)).foregroundStyle(Palette.text3).lineLimit(1)
             }
             Spacer(minLength: 4)
             HStack(spacing: f.cells.count > 5 ? 4 : 6) {
