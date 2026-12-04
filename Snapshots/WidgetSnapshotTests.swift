@@ -108,4 +108,40 @@ final class WidgetSnapshotTests: XCTestCase {
         try render(FriendsBoard(s: few, family: .systemMedium, style: .rings, stale: false, ui: WidgetUI()), medium, "friends-medium-3")
         try render(FriendsBoard(s: few, family: .systemLarge, style: .rings, stale: false, ui: WidgetUI()), large, "friends-large-rings-4")
     }
+
+    /// The states around the edges, as they render now (canvas "Edge cases").
+    func testEdgeCases() throws {
+        let three = Samples.me(3, today: [.done, .skip, .open])
+        var ended = three
+        ended.phase = .ended
+        try render(today(ended, .systemMedium), medium, "edge-today-medium-ended")
+        try render(today(ended, .systemLarge), large, "edge-today-large-ended")
+        try render(FriendsBoard(s: withDrawings(ended), family: .systemLarge, style: .rings, stale: false, ui: WidgetUI()), large, "edge-friends-large-ended")
+        var lobby = three
+        lobby.phase = .lobby
+        lobby.startDate = Day.adding(3, to: lobby.today) ?? lobby.today
+        try render(today(lobby, .systemMedium), medium, "edge-today-medium-lobby")
+        try render(today(lobby, .systemLarge), large, "edge-today-large-lobby")
+        var out = three
+        out.isOut = true
+        out.livesLost = out.livesTotal
+        try render(today(out, .systemMedium), medium, "edge-today-medium-out")
+        var none = three
+        none.rows = []
+        try render(today(none, .systemMedium), medium, "edge-today-medium-no-commitments")
+        try render(TodayBoard(s: withDrawings(three), family: .systemMedium, stale: true, ui: WidgetUI()), medium, "edge-today-medium-offline-saved")
+        try render(FriendsBoard(s: withDrawings(three), family: .systemMedium, style: .rings, stale: true, ui: WidgetUI()), medium, "edge-friends-medium-offline-saved")
+        var closed = three
+        closed.openDays = [closed.today]
+        try render(today(closed, .systemMedium, ui { $0.todayShowsYesterday = true }), medium, "edge-today-medium-yesterday-closed")
+        var alone = three
+        alone.friends = []
+        alone.me = nil
+        try render(FriendsBoard(s: alone, family: .systemMedium, style: .rings, stale: false, ui: WidgetUI()), medium, "edge-friends-medium-alone")
+        try render(FriendsBoard(s: alone, family: .systemLarge, style: .rings, stale: false, ui: WidgetUI()), large, "edge-friends-large-alone")
+        try render(messageFor(.offline(nil), family: .systemMedium), medium, "edge-medium-cant-reach")
+        try render(messageFor(.signedOut, family: .systemMedium), medium, "edge-medium-signed-out")
+        try render(messageFor(.noChallenge, family: .systemMedium), medium, "edge-medium-no-challenge")
+        try render(messageFor(.signedOut, family: .systemLarge), large, "edge-large-signed-out")
+    }
 }
