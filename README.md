@@ -1,0 +1,46 @@
+# Bonflower for iOS
+
+A small iOS app around [bonflower.com](https://bonflower.com), plus a home-screen and lock-screen widget showing
+today's commitments, your lives, and which friends have logged today.
+
+## How it fits together
+
+- **App/**: a SwiftUI app that shows bonflower.com full screen in a `WKWebView`. Members get the same app they
+  already use. `TokenBridge.swift` adds a script to the page that reports the web app's sign-in (localStorage
+  `bf.tokens`, `bf.current`, `bf.acct`) whenever the web app changes it. The app saves the sign-in to a shared
+  Keychain group. No change to bonflower.com is needed.
+- **Widget/**: a WidgetKit extension. It reads the sign-in from the Keychain, calls `GET /api/home` to pick the
+  challenge, then calls `GET /api/board`, and draws a `TodaySummary`. It refreshes about every 30 minutes, when you
+  leave the app, and at midnight (offline: the new day starts with nothing logged).
+- **Packages/BonflowerKit/**: everything both targets share: models, API client, the summary logic, the
+  sign-in store, and colors that match the web (`oklch(.66 .11 h)` for players, tokens.css dark neutrals). It has
+  no UIKit dependency, so a future full-native app can reuse it unchanged. Run its tests with
+  `swift test --package-path Packages/BonflowerKit`.
+
+IDs: app `com.bonflower.ios`, widget `com.bonflower.ios.widget`, App Group `group.com.bonflower.ios`, Keychain
+group `<TeamID>.com.bonflower.ios.shared`. Team `SPJZZKVU87`.
+
+## Build
+
+The Xcode project is generated from `project.yml`:
+
+```sh
+brew install xcodegen
+xcodegen generate
+open Bonflower.xcodeproj
+```
+
+- **CI** (`.github/workflows/build.yml`): every push runs the package tests and an unsigned simulator build.
+- **TestFlight** (`.github/workflows/testflight.yml`, run by hand): signs automatically with the App Store Connect
+  API key (secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`), archives, and uploads. The build number is the
+  run number.
+- **By hand, as a fallback:** after `xcodegen generate`, choose Product → Archive in Xcode, then Distribute App →
+  TestFlight & App Store.
+
+## Known limits (v1)
+
+- Passkey sign-in inside the app needs an `apple-app-site-association` file on bonflower.com (webcredentials).
+  Email and password work today.
+- Web push doesn't run inside an app's web view. Notifications still come through the Home Screen web app until
+  native push is added.
+- The widget is view-only. Checking in from the widget (iOS 17 interactive widgets) is next.

@@ -1,0 +1,37 @@
+{
+  "journey": {
+    "id": "abcdefgh2345", "name": "December Challenge", "description": "", "startDate": "2026-12-01", "endDate": "2026-12-31",
+    "status": "active", "finalizedAt": null, "host": "Host",
+    "settings": { "missedLimit": 3, "maxCommitments": 3, "fillInDays": 2, "somethingNew": { "nested": true } }
+  },
+  "today": "2026-12-04",
+  "members": [
+    {
+      "userId": "u1", "displayName": "Me", "avatar": null, "hue": 30, "isYou": true, "joinedDay": "2026-11-28",
+      "standing": { "state": "in", "livesLost": 1, "missedDays": ["2026-12-02"], "today": "2026-12-04", "atRisk": [] },
+      "commitments": [
+        { "id": "c2", "text": "Read 20 pages", "order": 2, "private": false, "createdDay": "2026-11-28", "archivedDay": null, "code": "RD", "icon": "book" },
+        { "id": "c1", "text": "Run", "order": 1, "private": true, "createdDay": "2026-11-28", "archivedDay": null, "code": "RUN", "icon": null },
+        { "id": "c3", "text": "Old one", "order": 3, "private": false, "createdDay": "2026-11-28", "archivedDay": "2026-12-03", "code": "OLD", "icon": null },
+        { "id": "c4", "text": "Starts tomorrow", "order": 4, "private": false, "createdDay": "2026-12-05", "archivedDay": null, "code": "ST", "icon": null }
+      ],
+      "cells": { "c1": { "2026-12-03": "done", "2026-12-04": "done" }, "c2": { "2026-12-02": "autoFail" } }
+    },
+    {
+      "userId": "u2", "displayName": "Sam", "hue": 150, "isYou": false,
+      "standing": { "state": "in", "fading": false, "outAfter": null },
+      "commitments": [ { "id": "s1", "text": null, "private": true, "createdDay": "2026-11-29", "archivedDay": null, "code": null, "icon": null } ],
+      "cells": { "s1": { "2026-12-04": "skip" } }
+    },
+    {
+      "userId": "u3", "displayName": "Ari", "hue": "accent", "isYou": false,
+      "standing": { "state": "in" },
+      "commitments": [ { "id": "a1", "text": "Walk", "createdDay": "2026-11-29", "archivedDay": null, "code": "WK" } ],
+      "cells": { "a1": { "2026-12-03": "done", "2026-12-04": "autoFail" } }
+    },
+    {
+      "userId": "u4", "displayName": "Out Person", "hue": 300, "isYou": false,
+      "standing": { "state": "out" }, "commitments": [], "cells": {}
+    }
+  ]
+}
